@@ -16,7 +16,7 @@ use ytd_coeur::{Etape, Ligne, Memoire, VideoId};
 
 use crate::moteur::{Evenement, Moteur};
 use crate::service::{Service, maintenant};
-use crate::toasts::{self, Annonce, Cible, PILE_MAX, Rendu, Teinte};
+use crate::toasts::{self, Annonce, Cible, PILE_MAX, Rendu, Teinte, rang};
 use crate::zone::{Demande, Zone};
 use crate::{bureau, config, journal, secours};
 
@@ -90,9 +90,6 @@ fn date(t: u64) -> String {
     format!("le {}", crate::systeme::date_locale(t))
 }
 
-fn rang(n: usize) -> String {
-    if n == 1 { "1ʳᵉ".into() } else { format!("{n}ᵉ") }
-}
 
 /// Une ligne de la file, telle que la fenêtre l'affiche.
 fn ligne_ui(m: &Memoire, l: &Ligne, vignette: Image) -> LigneUi {
@@ -211,33 +208,37 @@ pub fn montrer_principale() {
 /// est créé avec le nom tapé dans le popup (déjà vérifié), rendu actif, la vidéo y est ajoutée, et un toast le
 /// confirme : le popup s'est fermé dès que la fenêtre de choix est passée devant. Une seule fenêtre de choix à la fois.
 pub fn creer_projet_autre_dossier(service: Arc<Service>, moteur: Arc<Moteur>, nom: String, video: Option<VideoId>) {
-    static OUVERTE: AtomicBool = AtomicBool::new(false);
-    if OUVERTE.swap(true, Ordering::SeqCst) {
+    if CHOIX_DOSSIER_OUVERT.swap(true, Ordering::SeqCst) {
+        // Une seconde demande n'est jamais avalée en silence : la fenêtre de choix est peut-être derrière Brave.
+        journal::ecrire("logiciel", "autre dossier : une fenêtre de choix est déjà ouverte");
+        let raison = "une fenêtre de choix de dossier est déjà ouverte (peut-être derrière Brave) : termine-la d'abord".to_string();
+        annoncer(&service, Annonce::ProjetNonCree { nom, raison });
         return;
     }
     // Sur son propre fil : la fenêtre principale et la file continuent pendant que David choisit.
     std::thread::spawn(move || {
-        let depart = service.lire(|m| m.reglages.dossier_montages.clone());
-        let choix = choisir_dossier(&format!("Où ranger les vidéos de « {nom} »"), depart.as_deref());
-        OUVERTE.store(false, Ordering::SeqCst);
+        let choix = {
+            let _liberer = LibererChoixDossier;
+            let depart = service.lire(|m| m.reglages.dossier_montages.clone());
+            choisir_dossier(&format!("Où ranger les vidéos de « {nom} »"), depart.as_deref())
+        };
         let Some(dossier) = choix else { return };
         let dossier = dossier.to_string_lossy().into_owned();
-        let r = service.modifier(|m| {
+        // Rien n'est annoncé tant que la mémoire n'est pas écrite (relecture du 28/12).
+        let r = service.modifier_ou_annuler(|m| {
             let id = m.creer_projet(&nom, Some(&dossier), maintenant(), |d| std::fs::create_dir_all(d).map_err(|e| e.to_string()))?;
-            let position = match video {
-                Some(v) => match m.ajouter(v, &id, false, maintenant()) {
-                    Ok(Ajout::Ajoutee { position, .. }) => Some(position),
-                    _ => None,
-                },
-                None => None,
-            };
-            Ok::<_, ytd_coeur::Refus>((id, position))
+            let video = video.map(|v| match m.ajouter(v, &id, false, maintenant()) {
+                Ok(Ajout::Ajoutee { position, .. }) => Ok(position),
+                Ok(Ajout::DejaPresente { .. }) => Err("elle y est déjà".to_string()),
+                Err(e) => Err(e.to_string()),
+            });
+            Ok::<_, ytd_coeur::Refus>((id, video))
         });
         match r {
-            Ok((id, position)) => {
+            Ok((id, video)) => {
                 moteur.reveiller();
                 let nom = service.lire(|m| m.projet(&id).map(|p| p.nom.clone())).unwrap_or(nom);
-                annoncer(&service, Annonce::ProjetCree { projet_id: id.clone(), nom, dossier, position });
+                annoncer(&service, Annonce::ProjetCree { projet_id: id.clone(), nom, dossier, video });
                 let _ = slint::invoke_from_event_loop(move || {
                     avec(|a| {
                         *a.choisi.borrow_mut() = Some(id);
@@ -247,6 +248,52 @@ pub fn creer_projet_autre_dossier(service: Arc<Service>, moteur: Arc<Moteur>, no
             }
             Err(e) => annoncer(&service, Annonce::ProjetNonCree { nom, raison: e.to_string() }),
         }
+    });
+}
+
+/// Une seule fenêtre de choix de dossier à la fois (« Autre dossier… » du popup).
+static CHOIX_DOSSIER_OUVERT: AtomicBool = AtomicBool::new(false);
+
+/// Libère la place quand la fenêtre de choix se ferme, même si elle plante.
+struct LibererChoixDossier;
+impl Drop for LibererChoixDossier {
+    fn drop(&mut self) {
+        CHOIX_DOSSIER_OUVERT.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Choisit une fenêtre secondaire de l'appli.
+type Secondaire = fn(&Appli) -> &slint::Window;
+
+/// Place une fenêtre secondaire (question, nouveau projet, sources, réglages) au centre de la fenêtre principale quand
+/// celle-ci est ouverte, sinon au centre de l'écran principal (banc du 28/12 : elles s'ouvraient loin de YTD).
+/// `prevue` : sa taille en pixels logiques, tant que Windows ne l'a pas encore créée.
+fn centrer(a: &Appli, w: &slint::Window, prevue: (f32, f32)) {
+    let echelle = crate::systeme::echelle();
+    let t = w.size();
+    let (l, h) = if t.width > 0 && t.height > 0 {
+        (t.width as i32, t.height as i32)
+    } else {
+        ((prevue.0 * echelle) as i32, (prevue.1 * echelle) as i32)
+    };
+    let p = a.principale.window();
+    let (cx, cy) = if p.is_visible() && !p.is_minimized() {
+        let (pos, tp) = (p.position(), p.size());
+        (pos.x + tp.width as i32 / 2, pos.y + tp.height as i32 / 2)
+    } else if let Some((droite, bas)) = crate::systeme::zone_de_travail() {
+        (droite / 2, bas / 2)
+    } else {
+        return;
+    };
+    w.set_position(slint::PhysicalPosition::new(cx - l / 2, (cy - h / 2).max(0)));
+}
+
+/// Centre la fenêtre avant de la montrer, puis une fois créée par Windows (sa vraie taille est alors connue).
+fn montrer_centree(a: &Rc<Appli>, choix: Secondaire, prevue: (f32, f32)) {
+    centrer(a, choix(a), prevue);
+    let _ = choix(a).show();
+    Timer::single_shot(Duration::from_millis(30), move || {
+        avec(|a| centrer(a, choix(a), prevue));
     });
 }
 
@@ -268,7 +315,7 @@ fn preparer_nouveau(a: &Rc<Appli>, nom: &str) {
     a.nouveau.set_dossier(propose.into());
     a.nouveau.set_erreur("".into());
     a.nouveau.set_rendre_actif(true);
-    let _ = a.nouveau.show();
+    montrer_centree(a, |a| a.nouveau.window(), (480.0, 330.0));
     amener_devant(a.nouveau.window());
 }
 
@@ -279,7 +326,7 @@ fn demander(a: &Rc<Appli>, question: &str, detail: &str, bouton: &str, action: i
     a.question.set_question(question.into());
     a.question.set_detail(detail.into());
     a.question.set_bouton(bouton.into());
-    let _ = a.question.show();
+    montrer_centree(a, |a| a.question.window(), (440.0, 150.0));
     amener_devant(a.question.window());
 }
 
@@ -346,7 +393,11 @@ fn brancher(a: &Rc<Appli>) {
                 "Retirer le projet",
                 move |a| match a.service.modifier(|m| m.supprimer_projet(&id)) {
                     Ok(()) => {
-                        *a.choisi.borrow_mut() = None;
+                        // Seulement s'il est encore celui affiché : David a pu en choisir un autre pendant la question.
+                        let encore_affiche = a.choisi.borrow().as_deref() == Some(id.as_str());
+                        if encore_affiche {
+                            *a.choisi.borrow_mut() = None;
+                        }
                         rafraichir(a);
                     }
                     Err(e) => dire(a, &format!("{e} Mets-les en pause ou retire-les d'abord.")),
@@ -388,7 +439,7 @@ fn brancher(a: &Rc<Appli>) {
             a.sources.set_texte(texte.into());
             a.sources.set_confirmation(confirmation.into());
             *a.dossier_sources.borrow_mut() = dossier;
-            let _ = a.sources.show();
+            montrer_centree(a, |a| a.sources.window(), (560.0, 460.0));
         });
     });
     p.on_ouvrir_dossier(|| {
@@ -466,7 +517,7 @@ fn brancher(a: &Rc<Appli>) {
     p.on_reglages(|| {
         avec(|a| {
             remplir_reglages(a);
-            let _ = a.reglages.show();
+            montrer_centree(a, |a| a.reglages.window(), (560.0, 560.0));
         });
     });
 
@@ -500,7 +551,7 @@ fn brancher(a: &Rc<Appli>) {
             let dossier = a.nouveau.get_dossier().to_string();
             let actif_avant = a.service.lire(|m| m.actif.clone());
             let rendre_actif = a.nouveau.get_rendre_actif();
-            let r = a.service.modifier(|m| {
+            let r = a.service.modifier_ou_annuler(|m| {
                 let id = m.creer_projet(&nom, Some(&dossier), maintenant(), |d| std::fs::create_dir_all(d).map_err(|e| e.to_string()))?;
                 if !rendre_actif {
                     m.actif = actif_avant.clone();
@@ -514,7 +565,7 @@ fn brancher(a: &Rc<Appli>) {
                     a.moteur.reveiller();
                     rafraichir(a);
                 }
-                Err(e) => a.nouveau.set_erreur(e.to_string().into()),
+                Err(e) => a.nouveau.set_erreur(e.into()),
             }
         });
     });
@@ -868,6 +919,10 @@ fn rafraichir(a: &Rc<Appli>) {
 /// Un toast affiché.
 struct ToastActif {
     numero: u64,
+    /// Style « ne prend jamais la main » posé : la fenêtre Windows n'existe qu'au tour de boucle suivant l'affichage,
+    /// d'où des essais répétés (relecture du 28/12).
+    prepare: bool,
+    essais: u8,
     fenetre: FenetreToast,
     annonces: Vec<Annonce>,
     cible: Cible,
@@ -892,9 +947,10 @@ fn attributs_fenetre(a: slint::winit_030::winit::window::WindowAttributes) -> sl
     }
 }
 
-/// Annonce quelque chose par un toast, depuis n'importe quel fil. La case « Notifications » des réglages les coupe tous.
+/// Annonce quelque chose par un toast, depuis n'importe quel fil. La case « Notifications » des réglages les coupe, sauf
+/// les réponses à un geste de David (projet créé ou non depuis le popup).
 pub fn annoncer(service: &Service, annonce: Annonce) {
-    if !service.lire(|m| m.reglages.notifications) {
+    if !toasts::toujours_montree(&annonce) && !service.lire(|m| m.reglages.notifications) {
         return;
     }
     let _ = slint::invoke_from_event_loop(move || {
@@ -960,7 +1016,16 @@ fn afficher_toast(a: &Rc<Appli>, annonce: Annonce) {
     });
     let trop = {
         let mut liste = a.toasts.borrow_mut();
-        liste.push(ToastActif { numero, fenetre, annonces: vec![annonce], cible: r.cible, duree: r.duree, restant: r.duree });
+        liste.push(ToastActif {
+            numero,
+            prepare: false,
+            essais: 0,
+            fenetre,
+            annonces: vec![annonce],
+            cible: r.cible,
+            duree: r.duree,
+            restant: r.duree,
+        });
         (liste.len() > PILE_MAX).then(|| liste.remove(0))
     };
     if let Some(ancien) = trop {
@@ -982,6 +1047,7 @@ fn faire_passer_le_temps(a: &Rc<Appli>) {
         .borrow_mut()
         .iter_mut()
         .filter_map(|t| {
+            preparer(t);
             if !t.fenetre.get_survol() {
                 t.restant = t.restant.saturating_sub(pas);
             }
@@ -1017,25 +1083,52 @@ fn effacer(t: ToastActif) {
     Timer::single_shot(Duration::ZERO, move || drop(t));
 }
 
-/// Place les toasts en bas à droite de l'écran principal, le plus récent en bas, et montre ceux qui ne le sont pas encore
-/// (sans prendre la main : crochet de création + style posé ensuite).
+/// Pose le style « ne prend jamais la main, hors barre des tâches et Alt+Tab » dès que la fenêtre Windows existe ;
+/// au bout de 1 s d'essais (10 tours), le journal le dit.
+fn preparer(t: &mut ToastActif) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    if t.prepare || t.essais >= 10 {
+        return;
+    }
+    let w = t.fenetre.window();
+    if !w.is_visible() {
+        return;
+    }
+    if let Ok(h) = w.window_handle().window_handle()
+        && let RawWindowHandle::Win32(h) = h.as_raw()
+    {
+        crate::systeme::preparer_toast(h.hwnd.get());
+        t.prepare = true;
+        return;
+    }
+    t.essais += 1;
+    if t.essais == 10 {
+        journal::ecrire("logiciel", "toast : fenêtre Windows introuvable, style « sans prise de main » non posé");
+    }
+}
+
+/// Place les toasts en bas à droite de l'écran principal, le plus récent en bas, et montre ceux qui ne le sont pas
+/// encore (créés sans activation par le crochet ; le style est posé par `preparer`). Zone de l'écran introuvable : ils
+/// s'affichent quand même, là où Windows les met.
 fn placer_toasts(a: &Rc<Appli>) {
-    let Some((droite, bas)) = crate::systeme::zone_de_travail() else { return };
+    let zone = crate::systeme::zone_de_travail();
+    if zone.is_none() {
+        journal::ecrire("logiciel", "toast : zone de l'écran introuvable, position laissée à Windows");
+    }
     let echelle = crate::systeme::echelle();
-    for (rang_bas, t) in a.toasts.borrow().iter().rev().enumerate() {
-        let (x, y) = toasts::position(droite, bas, echelle, rang_bas);
+    for (rang_bas, t) in a.toasts.borrow_mut().iter_mut().rev().enumerate() {
         let w = t.fenetre.window();
-        w.set_position(slint::PhysicalPosition::new(x, y));
+        let position = zone.map(|(droite, bas)| toasts::position(droite, bas, echelle, rang_bas));
+        if let Some((x, y)) = position {
+            w.set_position(slint::PhysicalPosition::new(x, y));
+        }
         if !w.is_visible() {
             let _ = t.fenetre.show();
-            w.set_position(slint::PhysicalPosition::new(x, y));
-            use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-            if let Ok(h) = w.window_handle().window_handle()
-                && let RawWindowHandle::Win32(h) = h.as_raw()
-            {
-                crate::systeme::preparer_toast(h.hwnd.get());
+            if let Some((x, y)) = position {
+                w.set_position(slint::PhysicalPosition::new(x, y));
             }
         }
+        preparer(t);
     }
 }
 

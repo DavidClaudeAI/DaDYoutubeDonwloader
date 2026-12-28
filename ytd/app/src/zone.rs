@@ -26,9 +26,9 @@ impl std::fmt::Debug for Zone {
 }
 
 /// L'icône du programme (ressource n° 1 de `ytd.exe`, fichier `ressources/ytd.ico` dessiné par David), à la taille des
-/// petites icônes de Windows (elle suit l'échelle d'affichage).
+/// petites icônes de Windows (elle suit l'échelle d'affichage ; sans taille, Windows chargerait la grande).
 fn image() -> Option<Icon> {
-    match Icon::from_resource(1, None) {
+    match Icon::from_resource(1, Some(crate::systeme::petite_icone())) {
         Ok(i) => Some(i),
         Err(e) => {
             crate::journal::ecrire("logiciel", &format!("icône du programme illisible ({e})"));

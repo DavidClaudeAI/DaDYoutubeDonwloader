@@ -34,6 +34,13 @@ fn absolu_windows(chemin: &str) -> bool {
         || chemin.starts_with(r"\\")
 }
 
+/// La racine d'un disque (`E:\`) : jamais le dossier d'un projet, sinon plus aucun autre projet ne pourrait aller sur
+/// ce disque (relecture du 28/12).
+fn racine_de_disque(chemin: &str) -> bool {
+    let c = chemin.trim_end_matches(['\\', '/']);
+    c.len() == 2 && c.as_bytes()[0].is_ascii_alphabetic() && c.as_bytes()[1] == b':'
+}
+
 impl Memoire {
     /// Le dossier proposé pour un nouveau projet, d'après le dossier des montages.
     pub fn dossier_propose(&self, nom: &str) -> Option<String> {
@@ -82,6 +89,9 @@ impl Memoire {
     fn verifier_dossier(&self, dossier: &str, sauf: Option<&str>) -> Result<(), Refus> {
         if !absolu_windows(dossier) {
             return Err(Refus::DossierImpossible(format!("« {dossier} » n'est pas un chemin complet")));
+        }
+        if racine_de_disque(dossier) {
+            return Err(Refus::DossierImpossible(format!("« {dossier} » est la racine d'un disque : choisis ou crée un dossier dedans")));
         }
         if let Some(autre) =
             self.projets.iter().find(|p| Some(p.id.as_str()) != sauf && dossiers_en_conflit(&p.dossier, dossier))
@@ -175,6 +185,15 @@ mod tests {
         let mut m = Memoire::default();
         m.reglages.dossier_montages = Some(r"D:\Montages".into());
         m
+    }
+
+    #[test]
+    fn racine_de_disque_refusee() {
+        let mut m = memoire();
+        for d in [r"E:\", "E:/", r"e:\\"] {
+            assert!(matches!(m.creer_projet("A", Some(d), 0, ok), Err(Refus::DossierImpossible(_))), "{d}");
+        }
+        assert!(m.creer_projet("A", Some(r"E:\Vidéos"), 0, ok).is_ok());
     }
 
     #[test]

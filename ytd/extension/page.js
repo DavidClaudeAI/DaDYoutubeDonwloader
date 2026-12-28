@@ -58,7 +58,9 @@ async function cliquer(evenement) {
   const projet = r.projetNom ? ` à ${r.projetNom}` : "";
   switch (r.type) {
     case "ajoutee":
-      // La confirmation est le toast de YouTube Downloader (banc du 28/12) : rien de plus sur la page.
+      // La confirmation est le toast de YouTube Downloader (banc du 28/12). Notifications coupées dans le logiciel
+      // (`toast` faux) : la page garde sa confirmation, sinon le clic resterait sans réponse (relecture du 28/12).
+      if (r.toast === false) return annoncer(`Ajoutée${projet} — ${rang(r.position)} dans la file`);
       return;
     case "deja_presente":
       return annoncer(`Déjà dans le projet${projet}`, "attention");
@@ -71,6 +73,10 @@ async function cliquer(evenement) {
       if (r.code === "extension_rechargee") return annoncer("L'extension a été mise à jour : recharge la page.", "erreur");
       return annoncer("YouTube Downloader ne répond pas : ouvre le popup de l'extension.", "erreur");
   }
+}
+
+function rang(n) {
+  return n === 1 ? "1ʳᵉ" : `${n}ᵉ`;
 }
 
 // Un élément affiché (YouTube garde dans la page d'anciens blocs cachés qui portent les mêmes noms).
@@ -89,12 +95,20 @@ function emplacement() {
   return candidats.find(visible) || null;
 }
 
+// Poses du bouton pour la vidéo en cours : si YouTube le cache aussitôt, on s'arrête au bout de 5 essais au lieu de le
+// reposer toutes les 500 ms sans fin (relecture du 28/12).
+let poses = { video: null, nombre: 0 };
+
 function injecter() {
-  if (!videoIdCourante()) return;
+  const videoId = videoIdCourante();
+  if (!videoId) return;
   const existant = document.getElementById(ID_BOUTON);
   if (existant && visible(existant)) return;
   const cible = emplacement();
   if (!cible) return;
+  if (poses.video !== videoId) poses = { video: videoId, nombre: 0 };
+  if (poses.nombre >= 5) return;
+  poses.nombre += 1;
   // Un bouton resté dans un bloc caché est retiré, puis reposé au bon endroit.
   existant?.remove();
   const b = document.createElement("button");

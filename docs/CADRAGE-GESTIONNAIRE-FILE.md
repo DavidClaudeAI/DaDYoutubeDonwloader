@@ -171,7 +171,11 @@ Réponses **fabriquées par le relais** : `logiciel_ferme` (rien n'écoute sur l
   rien ouvrir. Un toast du même genre encore affiché est complété (« 3 vidéos rangées ») et repart pour sa durée. Ils
   ne prennent jamais la main, même par-dessus une application en plein écran (fenêtre créée sans activation,
   `WS_EX_NOACTIVATE`, hors barre des tâches et Alt+Tab, coins arrondis de Windows 11). Case « Notifications » des
-  réglages : les coupe tous. Les notifications Windows ne sont plus utilisées (l'installeur efface l'identité
+  réglages : les coupe, sauf les réponses à un geste (projet créé ou non depuis le popup) ; coupées, la page YouTube
+  garde sa confirmation « Ajoutée » (réponse `ajoutee` avec `toast: false`). Les erreurs se regroupent aussi
+  (« 4 vidéos en erreur »). Les fenêtres secondaires (question, nouveau projet, sources, réglages) s'ouvrent au centre
+  de la fenêtre principale, ou de l'écran si elle est fermée. La racine d'un disque (`E:\`) est refusée comme dossier
+  de projet. Les notifications Windows ne sont plus utilisées (l'installeur efface l'identité
   `AppUserModelId` déclarée avant).
 - Dans la fenêtre, **regarder un projet ne le rend pas actif** (bouton « Rendre actif ») ; dans le popup, choisir un
   projet le rend actif — **à confirmer par David**. « Annuler » n'est plus proposé dans la fenêtre : « Retirer du

@@ -59,8 +59,12 @@ fn main() {
 }
 
 /// Réveille l'instance qui tourne déjà (seconde ouverture par David).
-fn reveiller_instance(nom_tube: &str) {
-    if let Ok(mut t) = tube::se_connecter(nom_tube) {
+/// Seconde ouverture (menu Démarrer) : montre la fenêtre de l'instance qui tourne. Le tube est vérifié comme le fait le
+/// relais (propriétaire et exécutable) avant de céder à son serveur le droit de passer devant (relecture du 28/12).
+fn reveiller_instance(nom_tube: &str, sid: &str) {
+    let Ok(exe) = std::env::current_exe() else { return };
+    if let Ok(mut t) = relais::connecter(nom_tube, &exe, sid) {
+        systeme::ceder_premier_plan(&t);
         let id = format!("instance-{}-{}", std::process::id(), service::maintenant());
         let demande = json!({"v": protocole::VERSION, "id": id, "type": "ouvrir"});
         let _ = tube::ecrire_trame(&mut t, demande.to_string().as_bytes());
@@ -76,7 +80,7 @@ fn logiciel(au_demarrage: bool) -> i32 {
         Ok(Some(v)) => v,
         Ok(None) => {
             if !au_demarrage {
-                reveiller_instance(&nom_tube);
+                reveiller_instance(&nom_tube, &sid);
             }
             return 0;
         }

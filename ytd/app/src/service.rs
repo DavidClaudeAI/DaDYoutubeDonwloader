@@ -54,6 +54,25 @@ impl Service {
 
     /// Modifie la mémoire puis l'écrit sur disque et régénère les `sources.txt` touchés. Un échec d'écriture est
     /// journalisé : le moteur continue, la mémoire vive fait foi jusqu'à la prochaine écriture réussie.
+    /// Comme `modifier`, pour un geste dont le succès est annoncé à David (projet créé…) : si la mémoire ne peut pas être
+    /// écrite, elle revient à l'état d'avant et l'erreur est rendue — jamais de succès annoncé sans être acquis
+    /// (relecture du 28/12).
+    pub fn modifier_ou_annuler<R, E: std::fmt::Display>(&self, f: impl FnOnce(&mut Memoire) -> Result<R, E>) -> Result<R, String> {
+        let (r, a_ecrire) = {
+            let mut m = self.verrou();
+            let avant = m.clone();
+            let r = f(&mut m).map_err(|e| e.to_string())?;
+            if let Err(e) = m.ecrire(&self.chemin) {
+                journal::ecrire("logiciel", &format!("mémoire non écrite ({e})"));
+                *m = avant;
+                return Err("YouTube Downloader n'a pas pu enregistrer : réessaie.".into());
+            }
+            (r, Self::sources_changees(&avant, &m))
+        };
+        Self::ecrire_sources(a_ecrire);
+        Ok(r)
+    }
+
     pub fn modifier<R>(&self, f: impl FnOnce(&mut Memoire) -> R) -> R {
         let (r, a_ecrire) = {
             let mut m = self.verrou();
@@ -187,6 +206,17 @@ mod tests {
         let r = envoyer(&s, json!({"v":1,"id":"k","type":"cookies_secours","liste":[c]}));
         assert_eq!(r["code"], "cookies_non_gardes");
         assert!(s.lire(|m| m.secours_connecte_le.is_none()));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn modifier_ou_annuler_revient_en_arriere() {
+        let d = temp("annuler");
+        std::fs::create_dir_all(d.join("etat.json.tmp")).expect("piège");
+        let s = service(d.join("etat.json"), Box::new(|_| Ok(())));
+        let r = s.modifier_ou_annuler(|m| m.creer_projet("P", Some(r"C:\Projets\P"), 0, |_| Ok(())));
+        assert!(r.is_err(), "écriture impossible : erreur rendue");
+        assert!(s.lire(|m| m.projets.is_empty()), "et la mémoire est revenue à l'état d'avant");
         let _ = std::fs::remove_dir_all(&d);
     }
 

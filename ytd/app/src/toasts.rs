@@ -13,8 +13,9 @@ pub enum Annonce {
     Rangee { projet_id: String, projet: String, titre: String },
     /// Une vidéo s'est arrêtée sur une erreur.
     Erreur { projet_id: String, titre: String, message: String },
-    /// Un projet créé depuis « Choisir un autre dossier… » du popup.
-    ProjetCree { projet_id: String, nom: String, dossier: String, position: Option<usize> },
+    /// Un projet créé depuis « Choisir un autre dossier… » du popup ; `video` : son rang dans la file, ou pourquoi elle
+    /// n'a pas été ajoutée (rien si aucune vidéo n'était ouverte).
+    ProjetCree { projet_id: String, nom: String, dossier: String, video: Option<Result<usize, String>> },
     /// Le projet demandé depuis le popup n'a pas pu être créé.
     ProjetNonCree { nom: String, raison: String },
 }
@@ -55,14 +56,21 @@ pub const MARGE: f32 = 12.0;
 const DUREE: Duration = Duration::from_secs(6);
 const DUREE_ERREUR: Duration = Duration::from_secs(10);
 
-/// Les annonces d'un même genre arrivées pendant qu'un toast est affiché le rejoignent (« 3 vidéos rangées »).
-/// Les erreurs et les projets ont chacun leur toast.
+/// Les annonces d'un même genre arrivées pendant qu'un toast est affiché le rejoignent (« 3 vidéos rangées »,
+/// « 4 vidéos en erreur » : une rafale ne chasse pas les autres toasts). Les projets ont chacun leur toast.
 pub fn regroupement(a: &Annonce) -> Option<&'static str> {
     match a {
         Annonce::Ajoutee { .. } => Some("ajoutee"),
         Annonce::Rangee { .. } => Some("rangee"),
+        Annonce::Erreur { .. } => Some("erreur"),
         _ => None,
     }
+}
+
+/// Les réponses à un geste de David (projet créé ou non depuis le popup) s'affichent même quand la case
+/// « Notifications » est décochée : sinon rien ne lui dirait ce qu'est devenu son clic (relecture du 28/12).
+pub fn toujours_montree(a: &Annonce) -> bool {
+    matches!(a, Annonce::ProjetCree { .. } | Annonce::ProjetNonCree { .. })
 }
 
 pub fn rang(n: usize) -> String {
@@ -133,11 +141,22 @@ pub fn rendu(annonces: &[Annonce]) -> Rendu {
             simple(entete, titres.join(" · "), Teinte::Rangee, Some(id), 2, DUREE)
         }
         Annonce::Erreur { projet_id, titre, message } => {
-            simple(format!("⚠ Erreur — {titre}"), message.clone(), Teinte::Erreur, Some(projet_id), 3, DUREE_ERREUR)
+            let titres: Vec<&str> = annonces
+                .iter()
+                .filter_map(|a| match a {
+                    Annonce::Erreur { titre, .. } => Some(titre.as_str()),
+                    _ => None,
+                })
+                .collect();
+            if titres.len() == 1 {
+                return simple(format!("⚠ Erreur — {titre}"), message.clone(), Teinte::Erreur, Some(projet_id), 3, DUREE_ERREUR);
+            }
+            simple(format!("⚠ {} vidéos en erreur", titres.len()), titres.join(" · "), Teinte::Erreur, Some(projet_id), 3, DUREE_ERREUR)
         }
-        Annonce::ProjetCree { projet_id, nom, dossier, position } => {
-            let texte = match position {
-                Some(p) => format!("Vidéo ajoutée, {} dans la file · {dossier}", rang(*p)),
+        Annonce::ProjetCree { projet_id, nom, dossier, video } => {
+            let texte = match video {
+                Some(Ok(p)) => format!("Vidéo ajoutée, {} dans la file · {dossier}", rang(*p)),
+                Some(Err(raison)) => format!("Vidéo non ajoutée ({raison}) · {dossier}"),
                 None => format!("Ses vidéos iront dans {dossier}"),
             };
             simple(format!("＋ Projet « {nom} » créé"), texte, Teinte::Ajout, Some(projet_id), 0, DUREE)
@@ -197,17 +216,25 @@ mod tests {
     fn erreur_et_projets() {
         let r = rendu(&[Annonce::Erreur { projet_id: "p3".into(), titre: "Review".into(), message: "Vidéo privée".into() }]);
         assert_eq!((r.titre.as_str(), r.teinte, r.cible.onglet, r.duree), ("⚠ Erreur — Review", Teinte::Erreur, 3, Duration::from_secs(10)));
-        let r = rendu(&[Annonce::ProjetCree { projet_id: "p4".into(), nom: "Vidéo 20".into(), dossier: r"E:\V20".into(), position: Some(1) }]);
+        let r = rendu(&[Annonce::ProjetCree { projet_id: "p4".into(), nom: "Vidéo 20".into(), dossier: r"E:\V20".into(), video: Some(Ok(1)) }]);
         assert_eq!((r.titre.as_str(), r.texte.as_str()), ("＋ Projet « Vidéo 20 » créé", r"Vidéo ajoutée, 1ʳᵉ dans la file · E:\V20"));
+        let r = rendu(&[Annonce::ProjetCree { projet_id: "p4".into(), nom: "V".into(), dossier: r"E:\V".into(), video: Some(Err("refusée".into())) }]);
+        assert_eq!(r.texte, r"Vidéo non ajoutée (refusée) · E:\V");
+        let e = |t: &str| Annonce::Erreur { projet_id: "p1".into(), titre: t.into(), message: "m".into() };
+        let r = rendu(&[e("A"), e("B")]);
+        assert_eq!((r.titre.as_str(), r.texte.as_str()), ("⚠ 2 vidéos en erreur", "A · B"));
+        assert!(toujours_montree(&Annonce::ProjetNonCree { nom: "X".into(), raison: "y".into() }));
+        assert!(!toujours_montree(&e("A")));
         let r = rendu(&[Annonce::ProjetNonCree { nom: "X".into(), raison: "Ce nom est déjà pris.".into() }]);
         assert_eq!((r.titre.as_str(), r.cible.projet_id), ("⚠ Projet « X » non créé", None));
     }
 
     #[test]
-    fn regroupement_seulement_ajouts_et_rangees() {
+    fn regroupement_sauf_les_projets() {
         assert_eq!(regroupement(&ajout("p", "P", 1)), Some("ajoutee"));
         assert_eq!(regroupement(&rangee("p", "P", "t")), Some("rangee"));
         assert_eq!(regroupement(&Annonce::ProjetNonCree { nom: "x".into(), raison: "y".into() }), None);
+        assert_eq!(regroupement(&Annonce::Erreur { projet_id: "p".into(), titre: "t".into(), message: "m".into() }), Some("erreur"));
     }
 
     #[test]

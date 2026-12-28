@@ -59,7 +59,7 @@ fn lire_message(entree: &mut impl io::Read) -> io::Result<Option<Result<Vec<u8>,
 /// Connexion au logiciel, après vérification que c'est bien lui qui sert le tube : propriétaire = notre SID, et
 /// exécutable serveur = le nôtre. Rien n'écoute → « fermé » ; tout autre refus → « injoignable » (rien n'est transmis
 /// ni lancé).
-fn connecter(nom_tube: &str, exe: &Path, sid: &str) -> Result<File, &'static str> {
+pub fn connecter(nom_tube: &str, exe: &Path, sid: &str) -> Result<File, &'static str> {
     let t = match tube::se_connecter(nom_tube) {
         Ok(t) => t,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Err("logiciel_ferme"),

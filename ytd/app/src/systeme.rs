@@ -24,12 +24,14 @@ use windows::Win32::System::Threading::{
     CreateMutexW, GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
     PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
-use windows::Win32::Foundation::RECT;
+use windows::Win32::Foundation::{POINT, RECT};
+use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint};
 use windows::Win32::Graphics::Dwm::{DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute};
-use windows::Win32::UI::HiDpi::GetDpiForSystem;
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, GWL_EXSTYLE, GetWindowLongPtrW, IsIconic, SPI_GETWORKAREA, SW_RESTORE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
-    SetForegroundWindow, SetWindowLongPtrW, ShowWindow, SystemParametersInfoW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    AllowSetForegroundWindow, GWL_EXSTYLE, GetSystemMetrics, GetWindowLongPtrW, IsIconic, SM_CXSMICON, SM_CYSMICON, SPI_GETWORKAREA,
+    SW_RESTORE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetForegroundWindow, SetWindowLongPtrW, ShowWindow, SystemParametersInfoW,
+    WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 use windows::core::{HSTRING, PWSTR};
 
@@ -210,8 +212,10 @@ pub fn proprietaire_du_tube(tube: &File) -> io::Result<String> {
 pub fn ceder_premier_plan(tube: &File) {
     unsafe {
         let mut pid = 0u32;
-        if GetNamedPipeServerProcessId(HANDLE(tube.as_raw_handle()), &mut pid).is_ok() {
-            let _ = AllowSetForegroundWindow(pid);
+        if GetNamedPipeServerProcessId(HANDLE(tube.as_raw_handle()), &mut pid).is_ok()
+            && let Err(e) = AllowSetForegroundWindow(pid)
+        {
+            crate::journal::ecrire("relais", &format!("droit de passer devant non cédé ({e})"));
         }
     }
 }
@@ -236,18 +240,31 @@ pub fn zone_de_travail() -> Option<(i32, i32)> {
     Some((r.right, r.bottom))
 }
 
-/// L'échelle d'affichage de Windows (1,0 à 100 %, 1,5 à 150 %).
+/// L'échelle d'affichage de l'écran principal (1,0 à 100 %, 1,5 à 150 %), lue à chaque fois : elle suit un changement
+/// fait sans se reconnecter.
 pub fn echelle() -> f32 {
-    let dpi = unsafe { GetDpiForSystem() };
-    if dpi == 0 { 1.0 } else { dpi as f32 / 96.0 }
+    let (mut x, mut y) = (0u32, 0u32);
+    let ecran = unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY) };
+    if unsafe { GetDpiForMonitor(ecran, MDT_EFFECTIVE_DPI, &mut x, &mut y) }.is_ok() && x > 0 {
+        x as f32 / 96.0
+    } else {
+        1.0
+    }
+}
+
+/// La taille des petites icônes de Windows (zone près de l'horloge), à l'échelle d'affichage.
+pub fn petite_icone() -> (u32, u32) {
+    let (x, y) = unsafe { (GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON)) };
+    if x > 0 && y > 0 { (x as u32, y as u32) } else { (16, 16) }
 }
 
 /// Fenêtre de toast : un clic ne lui donne jamais la main (on continue de taper ailleurs), elle n'apparaît ni dans la
-/// barre des tâches ni dans Alt+Tab, et Windows 11 arrondit ses coins.
+/// barre des tâches ni dans Alt+Tab (`WS_EX_APPWINDOW`, posé par défaut, l'y remettrait), et Windows 11 arrondit ses
+/// coins.
 pub fn preparer_toast(hwnd: isize) {
     unsafe {
         let h = HWND(hwnd as *mut core::ffi::c_void);
-        let style = GetWindowLongPtrW(h, GWL_EXSTYLE);
+        let style = GetWindowLongPtrW(h, GWL_EXSTYLE) & !(WS_EX_APPWINDOW.0 as isize);
         SetWindowLongPtrW(h, GWL_EXSTYLE, style | WS_EX_NOACTIVATE.0 as isize | WS_EX_TOOLWINDOW.0 as isize);
         let coins = DWMWCP_ROUND;
         let _ = DwmSetWindowAttribute(

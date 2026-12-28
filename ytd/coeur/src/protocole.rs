@@ -270,7 +270,8 @@ pub fn traiter(
             Ok(Ajout::Ajoutee { position, .. }) => {
                 effets.push(Effet::FileChangee);
                 effets.push(Effet::VideoAjoutee { projet_id: projet.clone(), projet: nom_projet(m, projet), position });
-                reponse(Some(&id), "ajoutee", json!({"position": position, "projetId": projet}))
+                // `toast` : YTD l'annonce lui-même ; sinon (notifications coupées) la page YouTube garde sa confirmation.
+                reponse(Some(&id), "ajoutee", json!({"position": position, "projetId": projet, "toast": m.reglages.notifications}))
             }
             Ok(Ajout::DejaPresente { etape, date }) => {
                 reponse(Some(&id), "deja_presente", json!({"etat": etape.texte(), "date": date, "projetId": projet}))
@@ -488,6 +489,28 @@ mod tests {
         assert_eq!(t.effets, vec![Effet::Ouvrir]);
         let t = envoyer(&mut m, json!({"v":1,"id":"c","type":"creer_projet_autre_dossier","nom":" Vidéo 20 ","videoId":"dQw4w9WgXcQ"}));
         assert!(matches!(&t.effets[0], Effet::CreerProjetAutreDossier { nom, video: Some(_) } if nom == "Vidéo 20"));
+    }
+
+    /// Le nom est vérifié avant toute fenêtre : une erreur revient au popup, rien n'est demandé au logiciel.
+    #[test]
+    fn creer_projet_autre_dossier_refus() {
+        let mut m = memoire();
+        m.creer_projet("Vidéo 19", None, 0, |_| Ok(())).expect("projet");
+        let t = envoyer(&mut m, json!({"v":1,"id":"a","type":"creer_projet_autre_dossier","nom":"  "}));
+        assert_eq!((code(&t), t.effets.len()), (Some("nom_vide"), 0));
+        let t = envoyer(&mut m, json!({"v":1,"id":"b","type":"creer_projet_autre_dossier","nom":"vidéo 19"}));
+        assert_eq!((code(&t), t.effets.len()), (Some("nom_pris"), 0));
+        let t = envoyer(&mut m, json!({"v":1,"id":"c","type":"creer_projet_autre_dossier","nom":"X","dossier":"C:\\"}));
+        assert_eq!(t.effets.len(), 0, "un champ inconnu (un chemin venu de l'extension) est refusé");
+        assert!(code(&t).is_some());
+    }
+
+    #[test]
+    fn ajoutee_dit_si_ytd_l_annonce() {
+        let mut m = memoire();
+        m.creer_projet("P", None, 0, |_| Ok(())).expect("p");
+        let t = envoyer(&mut m, json!({"v":1,"id":"a","type":"ajouter","videoId":"dQw4w9WgXcQ","projetId":"p1"}));
+        assert_eq!(t.reponse["toast"], m.reglages.notifications);
     }
 
     #[test]
