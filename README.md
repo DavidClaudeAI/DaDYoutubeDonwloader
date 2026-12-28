@@ -73,7 +73,7 @@ cargo clippy --all-targets       # zéro avertissement
 cargo test -p ytd --test moteur_reel -- --ignored --nocapture   # une vraie vidéo (réseau, compte de secours)
 cargo run -p ytd --example apercu -- apercu.ppm [nouveau|sources|reglages]   # fenêtres rendues en mémoire
 cargo build --release -p ytd
-"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installeur\ytd.iss   # /DYtDlp=<chemin de yt-dlp.exe> si backend\ n'existe plus
+"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installeur\ytd.iss   # prend %LOCALAPPDATA%\YTD\outils\yt-dlp.exe ; /DYtDlp=<chemin> pour un autre
 ```
 
 Une mise à jour ou une désinstallation arrête les `ytd.exe` en cours (y compris les relais de Brave, qui se relancent
@@ -83,11 +83,10 @@ seuls) ; le logiciel lui-même demande à être fermé.
 `.githooks/pre-commit` (à copier dans `.git/hooks/`) refuse tout fichier qui ressemble à des cookies ou à une clé :
 **le dépôt est public**.
 
-## L'ancien outil (jusqu'à la bascule)
+## L'ancien outil
 
-`Extension Chrome/` + `backend/` (serveur Node sur le port 3010) restent en place tant que YTD n'a pas été validé sur un
-vrai projet ; ils seront retirés ensuite, avec l'accord de David (dont `backend/cookies.txt`). Ne pas lancer les deux en
-même temps.
+L'ancienne extension (`Extension Chrome/`) et son serveur Node (`backend/`, port 3010) ont été retirés le 28/12/2026,
+après la validation de YTD sur le PC (bascule acceptée par David). Ils restent dans l'historique Git si besoin.
 
 ## Avertissement légal
 

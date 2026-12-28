@@ -13,7 +13,8 @@
 #define IdExtension "padgpenildahhcohgoicobmgcmgniocp"
 ; yt-dlp n'est pas dans le dépôt : on prend celui de la machine qui compile (il se met à jour tout seul chaque jour).
 #ifndef YtDlp
-  #define YtDlp "..\..\backend\yt-dlp.exe"
+  ; Par défaut, la copie de yt-dlp déjà installée par YTD sur ce PC (tenue à jour par le logiciel lui-même).
+  #define YtDlp AddBackslash(GetEnv("LOCALAPPDATA")) + "YTD\outils\yt-dlp.exe"
 #endif
 
 [Setup]
