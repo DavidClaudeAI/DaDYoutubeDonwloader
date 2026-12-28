@@ -1,0 +1,58 @@
+/* Couleurs de la maquette (design/maquette.pen, planche 2). */
+:root {
+  --fond: #16181c;
+  --carte: #1e2126;
+  --bord: #323741;
+  --texte: #eceef1;
+  --discret: #9aa1ac;
+  --rouge: #e5484d;
+  --vert: #46a758;
+  --orange: #f5a524;
+  --bleu-vert: #2ba3a0;
+}
+* { box-sizing: border-box; }
+body {
+  width: 340px;
+  margin: 0;
+  padding: 12px;
+  background: var(--fond);
+  color: var(--texte);
+  font: 13px Inter, "Segoe UI", system-ui, sans-serif;
+}
+[hidden] { display: none !important; }
+header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.logo { width: 22px; height: 22px; border-radius: 6px; background: var(--rouge); color: #fff; display: grid; place-items: center; font-size: 11px; }
+.nom { font-weight: 600; flex: 1; }
+.pastille { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 10px; background: #262a31; font-size: 11px; color: var(--discret); }
+.pastille .point { width: 7px; height: 7px; border-radius: 50%; background: var(--discret); }
+.pastille.ok .point { background: var(--vert); }
+.pastille.ferme .point { background: var(--orange); }
+.pastille.ko .point { background: var(--rouge); }
+.carte { background: var(--carte); border: 1px solid var(--bord); border-radius: 10px; padding: 10px; margin-bottom: 10px; }
+.video { display: flex; gap: 10px; align-items: center; }
+.vignette { width: 86px; height: 48px; border-radius: 6px; background: #262a31 center / cover no-repeat; flex: none; }
+.titre { font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.discret { color: var(--discret); }
+.petit { font-size: 11px; line-height: 1.4; }
+.fort { font-weight: 600; }
+.etiquette { display: block; font-size: 11px; color: var(--discret); margin: 0 0 4px; }
+select, input {
+  width: 100%; padding: 7px 8px; margin-bottom: 8px; border-radius: 8px;
+  background: #0f1114; color: var(--texte); border: 1px solid var(--bord); font: inherit;
+}
+button { font: inherit; cursor: pointer; }
+.principal { width: 100%; padding: 8px; border: none; border-radius: 8px; background: var(--rouge); color: #fff; font-weight: 600; margin-bottom: 6px; }
+.principal:disabled { opacity: .5; cursor: default; }
+.secondaire { width: 100%; padding: 7px; border-radius: 8px; background: transparent; color: var(--texte); border: 1px solid var(--bord); margin-bottom: 6px; }
+.lien { background: none; border: none; color: var(--bleu-vert); padding: 2px 0; text-align: left; }
+.chemin { font: 11px "JetBrains Mono", Consolas, monospace; color: var(--discret); margin: -4px 0 6px; word-break: break-all; }
+.bandeau { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border-radius: 8px; margin-bottom: 8px; }
+.bandeau.succes { background: #46a7581a; }
+.bandeau.succes .coche { color: var(--vert); font-weight: 700; }
+.bandeau.attention { background: #f5a5241a; color: var(--orange); }
+.bandeau.erreur { background: #e5484d1a; color: var(--rouge); }
+.bandeau .fort { color: var(--texte); }
+ol { padding-left: 18px; margin: 8px 0; color: var(--discret); }
+.message { padding: 8px; border-radius: 8px; background: #e5484d1a; color: var(--texte); margin-bottom: 10px; font-size: 12px; }
+footer { display: flex; align-items: center; gap: 10px; }
+footer .sep { flex: 1; }

@@ -1,260 +1,95 @@
-# YouTube Video Downloader - Extension Chrome Autonome
+# YouTube Downloader (YTD)
 
-Extension Chrome avec serveur backend local pour télécharger des vidéos YouTube de manière autonome.
+Un petit logiciel Windows qui télécharge les vidéos YouTube de tes montages **par projet**, plusieurs à la suite, les
+prépare pour DaVinci Resolve, les **range lui-même** dans le dossier du projet et tient la liste des sources (titre,
+chaîne, adresse) prête à coller dans l'article. Une extension Brave sert seulement à dire « ajoute cette vidéo à mon
+projet ».
 
-## 🎯 Fonctionnalités
+> Référence complète (décisions, architecture, garanties, essais) : [`docs/CADRAGE-GESTIONNAIRE-FILE.md`](docs/CADRAGE-GESTIONNAIRE-FILE.md).
+> Maquette : `design/maquette.pen` (Pencil).
 
-- ✅ Téléchargement autonome sans services tiers
-- 🎬 Interface popup élégante avec aperçu de la vidéo
-- 🎚️ Meilleure qualité disponible, automatiquement, jusqu'en 4K (2160p)
-- 🎬 Fichiers prêts pour DaVinci Resolve (voir « Formats et DaVinci Resolve »)
-- 📥 Téléchargement direct via le backend local
-- 🔘 Bouton intégré sur la page YouTube
-- ✖️ Bouton **Annuler** pendant le téléchargement, à n'importe quelle étape
+## Ce qu'il fait
 
-## 📁 Structure du projet
+- **Projets** : un nom et un dossier (`<dossier des montages>\<nom>` proposé tout seul, ou n'importe quel dossier choisi). Projet actif en
+  rouge, projets terminés rangés dans « TERMINÉS », rouvrables.
+- **File globale** : 2 téléchargements à la fois (1 à 4), **une seule conversion** à la fois ; pause, reprise,
+  annulation, « Réessayer », « Passer en premier », « Tout mettre en pause » (pendant un export Resolve).
+- **Pour Resolve** : meilleure qualité jusqu'en 4K, SDR d'abord ; AV1 8 bits, H.264 et HEVC gardés tels quels ; VP9
+  et AV1 10 bits convertis en HEVC par la carte graphique (NVENC) ; son en AAC. Le fichier final est **vérifié**
+  (durée, son) avant d'être rangé.
+- **Rangement** : `Titre de la vidéo.mp4` dans le dossier du projet, **jamais d'écrasement** (`(2)`, `(3)`…). Le
+  logiciel **ne supprime jamais une vidéo rangée** ; « Retirer du projet » la sort seulement de la liste et des sources.
+- **`sources.txt`** dans chaque projet, mis à jour à chaque vidéo rangée ; « Copier les sources » le met dans le
+  presse-papiers.
+- **Compte YouTube de secours** : si YouTube bloque (« Sign in to confirm you're not a bot »), le logiciel réessaie
+  avec un compte Google de secours (jamais ton compte principal), connecté une fois depuis l'extension, gardé chiffré
+  par Windows, 3 essais par heure au plus.
+- **Toujours là** : démarre avec Windows (icône près de l'horloge), la file survit à un redémarrage, un petit toast de
+  YTD (cliquable, en bas à droite) signale les vidéos ajoutées, rangées ou en erreur.
 
-```
-Youtube vidéo downloader/
-├── Extension Chrome/        # Extension Chrome
-│   ├── manifest.json
-│   ├── popup.html
-│   ├── popup.css
-│   ├── popup.js
-│   ├── filename.js          # Nom de fichier accepté par Chrome/Brave
-│   ├── content.js
-│   ├── background.js
-│   ├── config.js
-│   └── icons/
-├── tests/                   # Tests (node --test)
-└── backend/                 # Serveur Node.js
-    ├── server.js
-    ├── package.json
-    └── downloads/          # Dossier des vidéos téléchargées
-```
+## Installer
 
-## 🚀 Installation
+1. **ffmpeg** (avec `hevc_nvenc`) et **Node.js** doivent être installés (WinGet : `Gyan.FFmpeg`, `OpenJS.NodeJS`).
+2. Lancer `YTD-installation-<version>.exe` (sans droits d'administrateur). Il installe le logiciel dans
+   `%LOCALAPPDATA%\Programs\YTD`, yt-dlp dans `%LOCALAPPDATA%\YTD\outils` (mis à jour tout seul chaque jour), le
+   déclare à Brave et au démarrage de Windows.
+3. **L'extension** : `brave://extensions` → « Mode développeur » → « Charger l'extension non empaquetée » → le dossier
+   `ytd/extension`. Son identifiant doit être `padgpenildahhcohgoicobmgcmgniocp`. Puis « Détails » → **« Autoriser en
+   navigation privée »** (nécessaire pour connecter le compte de secours).
+4. Dans le logiciel : **Réglages → Dossier des montages**.
+5. Compte de secours (facultatif) : sur une page YouTube, popup de l'extension → Réglages → « Connecter », se connecter
+   dans la fenêtre privée avec l'adresse de secours, puis « J'ai fini ». Toutes les autres fenêtres privées doivent
+   être fermées (elles partagent les mêmes cookies).
 
-### Étape 1 : Préparer les icônes
+## Utiliser
 
-Créez 3 fichiers PNG dans `Extension Chrome/icons/` :
-- `icon16.png` (16x16 pixels)
-- `icon48.png` (48x48 pixels)
-- `icon128.png` (128x128 pixels)
+- Sur une vidéo YouTube : le bouton **« ＋ Ajouter »** de la page (projet actif), ou le popup (choix du projet,
+  nouveau projet). On peut fermer le popup et Brave : le logiciel continue.
+- La fenêtre (icône près de l'horloge, ou menu Démarrer) montre la file du projet : onglets Tout / En cours / Rangés /
+  Erreurs, actions sur chaque vidéo, « Copier les sources », « Ouvrir le dossier ».
 
-**Astuce** : Utilisez [favicon-generator.org](https://www.favicon-generator.org/) pour les créer rapidement.
+## Où sont les choses
 
-### Étape 2 : Démarrer le serveur backend
-
-```bash
-cd backend
-npm install
-npm start
-```
-
-Le serveur devrait démarrer sur `http://localhost:3010`
-
-### Étape 3 : Charger l'extension dans Chrome
-
-1. Ouvrez Chrome et allez à `chrome://extensions/`
-2. Activez le **Mode développeur** (en haut à droite)
-3. Cliquez sur **Charger l'extension non empaquetée**
-4. Sélectionnez le dossier `Extension Chrome`
-5. L'extension apparaît dans votre barre d'outils
-
-## 📖 Utilisation
-
-### Méthode 1 : Via le popup
-
-1. Ouvrez une vidéo YouTube
-2. Cliquez sur l'icône de l'extension
-3. Cliquez sur **Télécharger la vidéo**
-4. Le fichier sera téléchargé dans votre dossier de téléchargements
-
-Pour arrêter en route, cliquez sur **Annuler** sous la barre de progression,
-même après avoir fermé puis rouvert le popup. Quelle que soit l'étape
-(récupération des informations, téléchargement, conversion pour Resolve), le
-serveur arrête yt-dlp et ffmpeg, supprime les fichiers commencés, et le popup
-revient à son état d'ouverture avec le bouton **Télécharger la vidéo**. Une fois
-le fichier passé à Chrome, c'est la fenêtre d'enregistrement de Chrome qui
-permet d'annuler.
-
-Le serveur expose pour cela `POST /api/download/cancel/:downloadId`. Il arrête
-le programme en cours avec tous ceux qu'il a lancés (`taskkill /T`) : yt-dlp
-lance lui-même ffmpeg pour fusionner l'image et le son.
-
-### Méthode 2 : Bouton sur la page
-
-1. Ouvrez une vidéo YouTube
-2. Cliquez sur le bouton **📥 Télécharger** sous la vidéo
-3. Le popup s'ouvre : cliquez sur **Télécharger la vidéo**
-
-## 🔧 Configuration
-
-Modifiez `Extension Chrome/config.js` pour changer :
-- L'URL du backend (par défaut : `http://localhost:3010`)
-
-Le plafond de résolution (`MAX_HEIGHT`, 2160) et le choix du format sont dans `backend/server.js`.
-
-## ⚙️ Comment ça fonctionne ?
-
-```
-┌─────────────────┐
-│  Extension      │
-│  Chrome         │
-└────────┬────────┘
-         │ 1. Demande l'URL de téléchargement
-         ↓
-┌─────────────────┐
-│  Serveur        │
-│  Backend        │
-│  (Node.js)      │
-└────────┬────────┘
-         │ 2. Utilise yt-dlp pour extraire l'URL
-         ↓
-┌─────────────────┐
-│  YouTube        │
-└────────┬────────┘
-         │ 3. Retourne l'URL de streaming
-         ↓
-┌─────────────────┐
-│  Chrome         │
-│  télécharge     │
-│  directement    │
-└─────────────────┘
-```
-
-## 🛠️ Dépendances
-
-### Backend
-- **Node.js** (v14+)
-- **express** - Serveur web
-- **cors** - Gestion CORS
-- **youtube-dl-exec** - Interface pour yt-dlp
-
-Le package `youtube-dl-exec` télécharge automatiquement `yt-dlp` lors de l'installation.
-
-## 🐛 Dépannage
-
-### Le téléchargement ne démarre pas
-
-1. **Vérifiez que le serveur backend est démarré** :
-   ```bash
-   cd backend
-   npm start
-   ```
-
-2. **Vérifiez dans la console Chrome** (F12) :
-   - S'il y a une erreur de connexion au backend
-   - Si le backend retourne une erreur
-
-3. **Rechargez l'extension** dans `chrome://extensions/`
-
-### Erreur "Failed to fetch"
-
-Le serveur backend n'est pas accessible. Assurez-vous qu'il tourne sur le port 3010.
-
-### Bloqué sur « Récupération du fichier… 100 % »
-
-Le navigateur a refusé d'enregistrer le fichier. Le nom proposé est construit à partir du titre de la vidéo, nettoyé de tout ce que Chrome et Brave refusent (`~`, `|`, caractères invisibles, point final, noms réservés de Windows…) — voir `Extension Chrome/filename.js`. Si le navigateur refuse quand même, l'extension réessaie avec `youtube_<identifiant>.mp4` ; si ça échoue encore, le popup affiche l'erreur au lieu de rester figé.
-
-En dépannage, la vidéo prête est dans `backend/downloads/` tant que le serveur n'a pas redémarré : on peut la copier à la main.
-
-### Vidéo de mauvaise qualité
-
-Le serveur prend toujours la meilleure résolution proposée par YouTube, jusqu'en 4K. Si le fichier est en dessous, c'est que YouTube ne propose pas mieux pour cette vidéo — ou que le repli « qualité adaptée » s'est déclenché (blocage nsig/SABR/403 de YouTube, visible dans les logs du serveur).
-
-## 🎬 Formats et DaVinci Resolve
-
-Le serveur livre toujours un `.mp4` que DaVinci Resolve lit sans « média manquant » :
-
-| Ce que YouTube propose | Ce que le serveur livre |
+| Quoi | Où |
 |---|---|
-| AV1 8 bits (le cas le plus fréquent en 4K) | gardé tel quel |
-| H.264 ou HEVC | gardé tel quel |
-| VP9 seulement | converti en HEVC par la carte graphique (NVENC) |
-| AV1 10 bits (versions HDR) | converti en HEVC 10 bits |
-| Son Opus | converti en AAC 320 kb/s |
+| Logiciel | `%LOCALAPPDATA%\Programs\YTD\ytd.exe` |
+| Mémoire (projets, file) | `%LOCALAPPDATA%\YTD\etat.json` (+ `.bak`) |
+| Journal (14 jours, sans contenu ni cookie) | `%LOCALAPPDATA%\YTD\journal\` |
+| Compte de secours (chiffré DPAPI) | `%LOCALAPPDATA%\YTD\secours.bin` |
+| Fichiers en cours | `<dossier du projet>\.ytd-en-cours\` (caché) |
+| yt-dlp (mis à jour chaque jour) | `%LOCALAPPDATA%\YTD\outils\` |
+| Vignettes | `%LOCALAPPDATA%\YTD\vignettes\` |
+| Copie d'essai des cookies (effacée après chaque essai, au démarrage, à « Quitter ») | `%LOCALAPPDATA%\YTD\cookies-essai\` |
 
-Pourquoi : sur Resolve 21.1 (RTX 3080 Ti), le VP9 échoue au décodage sur l'image qui précède chaque image clé (« Failed to decode the video frame » dans `davinci_resolve.log`), ce qui produit des flashs de média manquant. L'AV1 8 bits, le H.264 et le HEVC se lisent sans erreur. Les versions SDR sont préférées aux HDR.
+## Développement
 
-La conversion n'a lieu que si nécessaire ; elle va environ trois fois plus vite que la durée de la vidéo. Elle nécessite `ffmpeg` et `ffprobe` dans le PATH, avec l'encodeur `hevc_nvenc` (carte NVIDIA).
+Rust (espace de travail `ytd/` : `coeur` = la logique sans fenêtre, `app` = l'exécutable Windows), Slint pour les
+fenêtres, extension Manifest V3 dans `ytd/extension/`.
 
-## ⚠️ Avertissement légal
-
-Le téléchargement de vidéos YouTube peut violer les conditions d'utilisation de YouTube.
-
-**Cette extension est fournie à des fins éducatives uniquement.**
-
-Utilisez-la de manière responsable et respectez :
-- Les droits d'auteur
-- Les conditions d'utilisation de YouTube
-- Les lois locales sur le droit d'auteur
-
-## 📝 Notes techniques
-
-- L'extension utilise Manifest V3
-- Le backend appelle `backend/yt-dlp.exe` directement, puis `ffmpeg` pour préparer le fichier
-- La vidéo est téléchargée dans `backend/downloads/`, envoyée à Chrome, puis supprimée
-- Chaque téléchargement livre aussi un raccourci `.url` vers la vidéo YouTube, proposé juste après la vidéo
-- `backend/downloads/` est un dossier temporaire : il est vidé à chaque démarrage du serveur
-
-## 🔄 Développement
-
-### Mode développement du backend
-
-```bash
-cd backend
-npm run dev
+```sh
+cd ytd
+cargo test                       # cœur, liaison de bout en bout, moteur avec de faux outils (sans réseau)
+cargo clippy --all-targets       # zéro avertissement
+cargo test -p ytd --test moteur_reel -- --ignored --nocapture   # une vraie vidéo (réseau, compte de secours)
+cargo run -p ytd --example apercu -- apercu.ppm [nouveau|sources|reglages]   # fenêtres rendues en mémoire
+cargo build --release -p ytd
+"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installeur\ytd.iss   # /DYtDlp=<chemin de yt-dlp.exe> si backend\ n'existe plus
 ```
 
-Ceci utilise `nodemon` pour redémarrer automatiquement le serveur lors des modifications.
+Une mise à jour ou une désinstallation arrête les `ytd.exe` en cours (y compris les relais de Brave, qui se relancent
+seuls) ; le logiciel lui-même demande à être fermé.
 
-### Tests
+`YTD_ESSAI=<nom>` isole une instance d'essai (autre dossier, autre liaison, autre verrou). Le crochet de commit
+`.githooks/pre-commit` (à copier dans `.git/hooks/`) refuse tout fichier qui ressemble à des cookies ou à une clé :
+**le dépôt est public**.
 
-```bash
-node --test
-```
+## L'ancien outil (jusqu'à la bascule)
 
-Ils vérifient que le nom de fichier proposé respecte toujours les règles de Chrome et Brave.
+`Extension Chrome/` + `backend/` (serveur Node sur le port 3010) restent en place tant que YTD n'a pas été validé sur un
+vrai projet ; ils seront retirés ensuite, avec l'accord de David (dont `backend/cookies.txt`). Ne pas lancer les deux en
+même temps.
 
-### Logs
+## Avertissement légal
 
-- **Backend** : Les logs s'affichent dans le terminal où vous avez lancé `npm start`
-- **Extension** : Ouvrez la console (F12) sur la page YouTube ou inspectez le service worker dans `chrome://extensions/`
-
-## 📦 Production
-
-Pour une utilisation en production, vous devriez :
-
-1. Empaqueter l'extension pour le Chrome Web Store
-2. Déployer le backend sur un serveur (Heroku, DigitalOcean, etc.)
-3. Mettre à jour `config.js` avec l'URL du serveur de production
-4. Ajouter une authentification au backend
-5. Implémenter des limites de taux (rate limiting)
-
-## 🎨 Personnalisation
-
-### Changer les couleurs du popup
-
-Modifiez `Extension Chrome/popup.css` :
-```css
-background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-```
-
-### Changer le port du backend
-
-Modifiez `backend/server.js` :
-```javascript
-const PORT = 3010; // Changez cette valeur
-```
-
-Et mettez à jour `Extension Chrome/config.js` en conséquence.
-
-## 🤝 Contribution
-
-Les contributions sont les bienvenues ! N'hésitez pas à ouvrir une issue ou une pull request.
-
-## 📄 Licence
-
-Ce projet est fourni à des fins éducatives. Utilisez-le de manière responsable.
+Le téléchargement de vidéos YouTube peut violer les conditions d'utilisation de YouTube. Outil personnel : respecte
+les droits d'auteur, les conditions d'utilisation de YouTube et la loi.

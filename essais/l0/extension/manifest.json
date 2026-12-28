@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "YTD essai L0",
+  "description": "Extension d'essai jetable du lot 0 de YouTube Downloader (liaison, cookies du compte de secours).",
+  "version": "0.0.1",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1QxIkxRrhxo28t7mRktlAPVjyb9a+Xgx661aiPNKlZvrLJj+HOtmYIzeBuX14BAzxvaXmVwsHV/oO1pSQT2JfUaELDRNEo34atiOqHBike2wd7gsF+Ev8LVtHo+IXnrgr3UNj4bpBtEK7IoHlfqnsTfz8nn7jvYo2aONhfP66aa6GQKPEl00hvQJ6CXJNtGbRUxQFGPgoSkVRJAcndGUTczi6wX2bg/HutThRr82U/GDX9BTLUhsptuoZ0G7T3kPJ7KwgcNGGGl6loFp9YlvWzv1viZosk2s1n9fwo3ab+8L1BczwAVtRvPB135RtGCgDPig4tnhPbtIHd3Fqju6PwIDAQAB",
+  "permissions": ["nativeMessaging", "cookies"],
+  "host_permissions": ["*://*.youtube.com/*"],
+  "incognito": "spanning",
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html", "default_title": "YTD essai L0" }
+}

@@ -1,0 +1,31 @@
+/* YouTube Downloader — le bouton « Ajouter » et le message sur la page YouTube. */
+.ytd-bouton {
+  margin: 0 8px;
+  height: 36px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 18px;
+  background: #e5484d;
+  color: #fff;
+  font: 500 14px Roboto, Arial, sans-serif;
+  cursor: pointer;
+}
+.ytd-bouton:hover { background: #c83a3f; }
+.ytd-bouton:disabled { opacity: .6; cursor: default; }
+.ytd-message {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 99999;
+  max-width: 360px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: #1e2126;
+  border: 1px solid #323741;
+  color: #eceef1;
+  font: 14px Roboto, Arial, sans-serif;
+  box-shadow: 0 6px 24px #0008;
+}
+.ytd-ok { border-left: 4px solid #46a758; }
+.ytd-attention { border-left: 4px solid #f5a524; }
+.ytd-erreur { border-left: 4px solid #e5484d; }

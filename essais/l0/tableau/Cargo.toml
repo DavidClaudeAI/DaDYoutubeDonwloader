@@ -1,0 +1,9 @@
+[package]
+name = "ytd-essai-tableau"
+description = "YTD lot 0, essai ⑩ : tableau Slint à lignes sur mesure avec vignettes. Jetable."
+version = "0.0.1"
+edition = "2024"
+publish = false
+
+[dependencies]
+slint = { version = "=1.18.1", features = ["renderer-software", "unstable-winit-030"] }

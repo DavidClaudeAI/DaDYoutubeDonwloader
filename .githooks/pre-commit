@@ -1,0 +1,56 @@
+#!/bin/sh
+# Crochet pre-commit — le dépôt est PUBLIC : refuse tout fichier qui ressemble à un secret.
+# Installation (une fois par clone) : cp .githooks/pre-commit .git/hooks/pre-commit
+# Le crochet n'affiche que des NOMS de fichiers, jamais leur contenu.
+# Il échoue fermé : si un fichier de l'index ne peut pas être lu, le commit est refusé.
+
+# Noms avec espaces (« Extension Chrome/… ») : découpage sur les seuls retours à la ligne.
+IFS='
+'
+FICHIERS=$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMR) || {
+  echo "⛔ Commit refusé : impossible de lister les fichiers de l'index."; exit 1; }
+[ -z "$FICHIERS" ] && exit 0
+
+# Motifs de contenu (tabulations réelles dans les lignes de cookies Netscape).
+MOTIFS='Netscape HTTP Cookie File|youtube\.com	(TRUE|FALSE)	|google\.com	(TRUE|FALSE)	|-----BEGIN [A-Z ]*PRIVATE KEY-----'
+
+REFUS=""
+for f in $FICHIERS; do
+  # 1. Par le nom (nom de base, en minuscules : « Cookies.JSON », « a/b/.env.local » compris)
+  base=$(printf '%s' "${f##*/}" | tr '[:upper:]' '[:lower:]')
+  chemin=$(printf '%s' "$f" | tr '[:upper:]' '[:lower:]')
+  case "$base" in
+    *cookies*.txt|*.cookies|*cookies*.json|*.pem|*.key|*.pfx|*.p12|.env|.env.*|*.log|etat.json|etat.json.bak|settings.local.json)
+      REFUS="$REFUS
+  $f (nom de fichier sensible)"; continue ;;
+  esac
+  case "$chemin" in
+    *.ytd-en-cours/*)
+      REFUS="$REFUS
+  $f (dossier de travail du logiciel)"; continue ;;
+  esac
+
+  # Ce crochet contient les motifs eux-mêmes : on l'exclut de l'examen du contenu.
+  [ "$f" = ".githooks/pre-commit" ] && continue
+
+  # 2. Par le contenu : le blob de l'index, octets nuls retirés (attrape aussi l'UTF-16).
+  contenu=$(git show ":$f" 2>/dev/null | tr -d '\000'; echo x) || true
+  if ! git cat-file -e ":$f" 2>/dev/null; then
+    REFUS="$REFUS
+  $f (illisible dans l'index : refusé par prudence)"; continue
+  fi
+  if printf '%s' "$contenu" | grep -a -q -E "$MOTIFS"; then
+    REFUS="$REFUS
+  $f (contenu qui ressemble à des cookies ou à une clé)"
+  fi
+done
+
+if [ -n "$REFUS" ]; then
+  echo ""
+  echo "⛔ Commit refusé : le dépôt est public et ces fichiers ressemblent à des secrets :$REFUS"
+  echo ""
+  echo "Retire-les de l'index : git restore --staged <fichier>"
+  echo ""
+  exit 1
+fi
+exit 0
