@@ -1,11 +1,7 @@
 # Dépendances
 node_modules/
 
-# Vidéos téléchargées (fichiers temporaires du serveur)
-backend/downloads/
-
 # Cookies YouTube : identifiants personnels, ne jamais versionner
-backend/cookies.txt
 cookies*.txt
 *.cookies
 *cookies*.json
@@ -17,9 +13,6 @@ cookies*.txt
 *.p12
 .env
 .env.*
-
-# Binaires yt-dlp (mis à jour par `yt-dlp.exe -U`)
-backend/*.exe
 
 # YTD (Rust) : compilation, dossier de travail, journaux, état local
 target/
