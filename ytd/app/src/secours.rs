@@ -114,8 +114,10 @@ pub fn balayer_copies() {
     }
     if let Ok(entrees) = fs::read_dir(&d) {
         for e in entrees.flatten() {
-            if fs::symlink_metadata(e.path()).is_ok_and(|m| m.is_file()) {
-                let _ = fs::remove_file(e.path());
+            if fs::symlink_metadata(e.path()).is_ok_and(|m| m.is_file())
+                && let Err(err) = ytd_coeur::travail::supprimer_avec_reessais(&e.path())
+            {
+                journal::ecrire("logiciel", &format!("⚠️ copie de cookies NON effacée ({err})"));
             }
         }
     }

@@ -41,6 +41,8 @@ fn main() {
         // panique du relais ne doit pas effacer la copie d'un essai en cours (revue n° 2).
         if LOGICIEL.load(std::sync::atomic::Ordering::SeqCst) {
             secours::balayer_copies();
+            // Jamais un arrêt muet : David le sait tout de suite (passe finale).
+            alerter("YouTube Downloader s'est arrêté à cause d'une erreur imprévue. Relance-le : la file reprendra où elle en était (détail dans le journal).");
         }
         std::process::exit(101);
     }));
@@ -105,6 +107,15 @@ fn logiciel(au_demarrage: bool) -> i32 {
         return 1;
     }
     bureau::declarer_notifications();
+    // Le lancement avec Windows suit le réglage (l'installeur ne le force pas) — seulement pour le logiciel installé,
+    // jamais pour une version de développement.
+    let installe = std::env::current_exe().is_ok_and(|e| e.to_string_lossy().to_lowercase().contains(r"\programs\ytd\"));
+    if installe && config::suffixe_essai().is_none() {
+        let voulu = service.lire(|m| m.reglages.demarrage_windows);
+        if let Err(e) = bureau::demarrage_windows(voulu) {
+            journal::ecrire("logiciel", &e);
+        }
+    }
     let outils = outils::Outils::trouver();
     let pour_evenements = Arc::clone(&service);
     let moteur = moteur::Moteur::nouveau(
@@ -150,6 +161,7 @@ fn logiciel(au_demarrage: bool) -> i32 {
 
     if let Err(e) = fenetre::lancer(Arc::clone(&service), Arc::clone(&moteur), au_demarrage) {
         journal::ecrire("logiciel", &format!("fenêtre impossible ({e})"));
+        alerter("La fenêtre de YouTube Downloader ne peut pas s'ouvrir. La file continue en arrière-plan ; détail dans le journal.");
         // Sans fenêtre, la file continue : le relais et le moteur tournent toujours.
         loop {
             std::thread::sleep(std::time::Duration::from_secs(3600));

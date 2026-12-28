@@ -57,6 +57,9 @@ projet ».
 | Journal (14 jours, sans contenu ni cookie) | `%LOCALAPPDATA%\YTD\journal\` |
 | Compte de secours (chiffré DPAPI) | `%LOCALAPPDATA%\YTD\secours.bin` |
 | Fichiers en cours | `<dossier du projet>\.ytd-en-cours\` (caché) |
+| yt-dlp (mis à jour chaque jour) | `%LOCALAPPDATA%\YTD\outils\` |
+| Vignettes | `%LOCALAPPDATA%\YTD\vignettes\` |
+| Copie d'essai des cookies (effacée après chaque essai, au démarrage, à « Quitter ») | `%LOCALAPPDATA%\YTD\cookies-essai\` |
 
 ## Développement
 
@@ -70,8 +73,11 @@ cargo clippy --all-targets       # zéro avertissement
 cargo test -p ytd --test moteur_reel -- --ignored --nocapture   # une vraie vidéo (réseau, compte de secours)
 cargo run -p ytd --example apercu -- apercu.ppm [nouveau|sources|reglages]   # fenêtres rendues en mémoire
 cargo build --release -p ytd
-"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installeur\ytd.iss
+"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installeur\ytd.iss   # /DYtDlp=<chemin de yt-dlp.exe> si backend\ n'existe plus
 ```
+
+Une mise à jour ou une désinstallation arrête les `ytd.exe` en cours (y compris les relais de Brave, qui se relancent
+seuls) ; le logiciel lui-même demande à être fermé.
 
 `YTD_ESSAI=<nom>` isole une instance d'essai (autre dossier, autre liaison, autre verrou). Le crochet de commit
 `.githooks/pre-commit` (à copier dans `.git/hooks/`) refuse tout fichier qui ressemble à des cookies ou à une clé :

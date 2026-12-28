@@ -35,7 +35,8 @@ UninstallDisplayName=YouTube Downloader
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-; YTD tourne peut-être : il est fermé avant d'être remplacé ou désinstallé (verrou tenu par le logiciel).
+; YTD tourne peut-être : l'installeur le signale (verrou tenu par le logiciel) et demande de le fermer ; les relais
+; lancés par Brave sont arrêtés juste avant la copie (PrepareToInstall).
 AppMutex=Local\YTD-ouvert
 CloseApplications=force
 ArchitecturesAllowed=x64compatible
@@ -56,30 +57,46 @@ Name: "{userprograms}\YouTube Downloader"; Filename: "{app}\ytd.exe"; IconFilena
 [Registry]
 Root: HKCU; Subkey: "Software\Google\Chrome\NativeMessagingHosts\{#Hote}"; ValueType: string; ValueName: ""; ValueData: "{app}\{#Hote}.json"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\AppUserModelId\YTD.YouTubeDownloader"; ValueType: string; ValueName: "DisplayName"; ValueData: "YouTube Downloader"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "YouTube Downloader"; ValueData: """{app}\ytd.exe"" --demarrage"; Flags: uninsdeletevalue
+; Démarrage avec Windows : écrit par le logiciel selon son réglage (activé par défaut) ; l'installeur ne fait que le
+; retirer à la désinstallation (une mise à jour ne le réactive jamais si David l'a coupé).
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "YouTube Downloader"; Flags: uninsdeletevalue dontcreatekey
 
 [Run]
 Filename: "{app}\ytd.exe"; Description: "Ouvrir YouTube Downloader"; Flags: nowait postinstall
 
 [UninstallDelete]
 Type: files; Name: "{app}\{#Hote}.json"
+; Les copies d'essai des cookies du compte de secours partent toujours, quelle que soit la réponse plus bas.
+Type: filesandordirs; Name: "{localappdata}\YTD\cookies-essai"
 
 [Code]
 { Le manifeste du relais : seule l'extension YTD (identifiant fixé par sa clé publique) peut le lancer. }
 procedure EcrireManifeste();
 var
-  Chemin, Json: String;
+  Chemin: String;
+  Lignes: TArrayOfString;
 begin
   Chemin := ExpandConstant('{app}\ytd.exe');
   StringChangeEx(Chemin, '\', '\\', True);
-  Json := '{' + #13#10 +
-    '  "name": "{#Hote}",' + #13#10 +
-    '  "description": "YouTube Downloader : relais de l''extension",' + #13#10 +
-    '  "path": "' + Chemin + '",' + #13#10 +
-    '  "type": "stdio",' + #13#10 +
-    '  "allowed_origins": ["chrome-extension://{#IdExtension}/"]' + #13#10 +
-    '}' + #13#10;
-  SaveStringToFile(ExpandConstant('{app}\{#Hote}.json'), Json, False);
+  SetArrayLength(Lignes, 7);
+  Lignes[0] := '{';
+  Lignes[1] := '  "name": "{#Hote}",';
+  Lignes[2] := '  "description": "YouTube Downloader : relais de l''extension",';
+  Lignes[3] := '  "path": "' + Chemin + '",';
+  Lignes[4] := '  "type": "stdio",';
+  Lignes[5] := '  "allowed_origins": ["chrome-extension://{#IdExtension}/"]';
+  Lignes[6] := '}';
+  { UTF-8 sans marque : Brave lit de l'UTF-8 (un nom de profil accentué doit passer). }
+  SaveStringsToUTF8FileWithoutBOM(ExpandConstant('{app}\{#Hote}.json'), Lignes, False);
+end;
+
+{ Les relais lancés par Brave tiennent ytd.exe : ils sont arrêtés avant la copie (Brave les relance seul). }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM ytd.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Result := '';
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

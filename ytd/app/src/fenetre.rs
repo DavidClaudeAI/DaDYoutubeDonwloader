@@ -36,6 +36,10 @@ struct Appli {
     choisi: RefCell<Option<String>>,
     onglet: Cell<i32>,
     lignes: Rc<VecModel<LigneUi>>,
+    projets: Rc<VecModel<ProjetUi>>,
+    termines: Rc<VecModel<ProjetUi>>,
+    vignettes_echec: RefCell<HashMap<String, Instant>>,
+    file_vignettes: std::sync::mpsc::Sender<VideoId>,
     vignettes: RefCell<HashMap<String, Image>>,
     demandees: RefCell<HashSet<String>>,
     video_nouveau: RefCell<Option<VideoId>>,
@@ -92,9 +96,9 @@ fn ligne_ui(m: &Memoire, l: &Ligne, vignette: Image) -> LigneUi {
         Etape::Preparation => (format!("{p} % · Conversion pour Resolve"), String::new(), "conversion"),
         Etape::Verification => ("Vérification".into(), String::new(), "conversion"),
         Etape::Rangee => (
-            "Rangé".into(),
+            "Rangée".into(),
             format!(
-                "Rangé · {}{}",
+                "Rangée {}{}",
                 l.rangee_le.map(date).unwrap_or_default(),
                 if l.essai == 2 { " · qualité réduite (repli)" } else { "" }
             ),
@@ -142,6 +146,10 @@ pub fn lancer(service: Arc<Service>, moteur: Arc<Moteur>, au_demarrage: bool) ->
         choisi: RefCell::new(None),
         onglet: Cell::new(0),
         lignes: Rc::new(VecModel::default()),
+        projets: Rc::new(VecModel::default()),
+        termines: Rc::new(VecModel::default()),
+        vignettes_echec: RefCell::new(HashMap::new()),
+        file_vignettes: lancer_vignettes(),
         vignettes: RefCell::new(HashMap::new()),
         demandees: RefCell::new(HashSet::new()),
         video_nouveau: RefCell::new(None),
@@ -151,6 +159,8 @@ pub fn lancer(service: Arc<Service>, moteur: Arc<Moteur>, au_demarrage: bool) ->
         minuteur: Timer::default(),
     });
     a.principale.set_lignes(ModelRc::from(a.lignes.clone()));
+    a.principale.set_projets(ModelRc::from(a.projets.clone()));
+    a.principale.set_termines(ModelRc::from(a.termines.clone()));
     APPLI.with(|x| *x.borrow_mut() = Some(Rc::clone(&a)));
     brancher(&a);
     match Zone::creer(|d| {
@@ -209,12 +219,41 @@ fn choisir_dossier(titre: &str, depart: Option<&str>) -> Option<PathBuf> {
 
 fn brancher(a: &Rc<Appli>) {
     let p = &a.principale;
+    // Regarder un projet ne le rend pas actif : le projet actif (celui du bouton « Ajouter » de YouTube) se change
+    // avec « Rendre actif » ou depuis le popup (passe finale, à confirmer avec David).
     p.on_choisir_projet(|id| {
         avec(|a| {
             *a.choisi.borrow_mut() = Some(id.to_string());
-            // Choisir un projet ouvert le rend actif (le même partout).
-            let _ = a.service.modifier(|m| m.choisir_actif(&id));
             rafraichir(a);
+        });
+    });
+    p.on_rendre_actif(|| {
+        avec(|a| {
+            let Some(id) = a.choisi.borrow().clone() else { return };
+            if let Err(e) = a.service.modifier(|m| m.choisir_actif(&id)) {
+                dire(a, &e.to_string());
+            }
+            rafraichir(a);
+        });
+    });
+    p.on_basculer_pause(|| demande_icone(Demande::BasculerPause));
+    p.on_retirer_projet(|| {
+        avec(|a| {
+            let Some(id) = a.choisi.borrow().clone() else { return };
+            let nom = a.service.lire(|m| m.projet(&id).map(|p| p.nom.clone())).unwrap_or_default();
+            let question = format!(
+                "Retirer le projet « {nom} » de YouTube Downloader ?\n\nSon dossier et ses vidéos restent sur le disque ; seule la liste du logiciel est oubliée."
+            );
+            if !bureau::demander("YouTube Downloader", &question) {
+                return;
+            }
+            match a.service.modifier(|m| m.supprimer_projet(&id)) {
+                Ok(()) => {
+                    *a.choisi.borrow_mut() = None;
+                    rafraichir(a);
+                }
+                Err(e) => dire(a, &format!("{e} Mets-les en pause ou retire-les d'abord.")),
+            }
         });
     });
     p.on_nouveau_projet(|| {
@@ -239,9 +278,9 @@ fn brancher(a: &Rc<Appli>) {
                 let p = m.projet(&id);
                 (p.map(|p| p.nom.clone()).unwrap_or_default(), m.sources(&id), p.map(|p| p.dossier.clone()).unwrap_or_default())
             });
-            let confirmation = match bureau::copier(&texte) {
+            let confirmation = match if texte.is_empty() { Ok(()) } else { bureau::copier(&texte) } {
                 Ok(()) if !texte.is_empty() => "Copié dans le presse-papiers ✓",
-                Ok(()) => "",
+                Ok(()) => "Aucune vidéo rangée : rien à copier.",
                 Err(e) => {
                     journal::ecrire("logiciel", &format!("presse-papiers : {e}"));
                     "Copie impossible : réessaie."
@@ -264,8 +303,13 @@ fn brancher(a: &Rc<Appli>) {
     p.on_changer_dossier(|| {
         avec(|a| {
             let Some(id) = a.choisi.borrow().clone() else { return };
+            if a.service.lire(|m| m.lignes.iter().any(|l| l.projet == id && l.etape.active())) {
+                dire(a, "Des vidéos de ce projet sont en cours : mets-les en pause avant de changer le dossier.");
+                return;
+            }
             let actuel = projet_choisi_dossier(a);
-            if let Some(d) = choisir_dossier("Nouvel emplacement du dossier du projet", actuel.as_deref()) {
+            // On indique où se trouve maintenant le dossier déplacé : les fichiers, eux, ne sont pas déplacés.
+            if let Some(d) = choisir_dossier("Le dossier du projet a été déplacé ? Indique où il est maintenant", actuel.as_deref()) {
                 let r = a.service.modifier(|m| m.relocaliser_projet(&id, &d.to_string_lossy()));
                 match r {
                     Ok(()) => {
@@ -296,7 +340,15 @@ fn brancher(a: &Rc<Appli>) {
                 "pause" => m.pause(cle),
                 "reprendre" => m.reprendre(cle),
                 "annuler" => m.annuler(cle),
-                "retirer" => m.retirer(cle),
+                "retirer" => {
+                    let rangee = a.service.lire(|mem| mem.ligne(cle).is_some_and(|l| l.etape == Etape::Rangee));
+                    let question = if rangee {
+                        "Retirer cette vidéo du projet ?\n\nElle sort de la liste et de sources.txt. Le fichier reste dans le dossier du projet."
+                    } else {
+                        "Retirer cette vidéo du projet ?\n\nSon téléchargement est arrêté et ses fichiers en cours sont effacés."
+                    };
+                    if bureau::demander("YouTube Downloader", question) { m.retirer(cle) } else { Ok(()) }
+                }
                 "reessayer" => m.reessayer(cle),
                 "tete" => a.service.modifier(|mem| mem.mettre_en_tete(cle)).map_err(|e| e.to_string()),
                 _ => Ok(()),
@@ -396,30 +448,30 @@ fn brancher(a: &Rc<Appli>) {
                 && let Err(e) = bureau::demarrage_windows(dem)
             {
                 journal::ecrire("logiciel", &e);
+                a.service.modifier(|m| m.reglages.demarrage_windows = avant);
+                a.reglages.set_demarrage_windows(avant);
             }
             a.moteur.reveiller();
         });
     });
     r.on_verifier_outil(|| {
         avec(|a| {
-            if a.moteur.nombre_actives() > 0 {
-                a.reglages.set_etat_outil("attends la fin des téléchargements pour vérifier".into());
-                return;
-            }
-            a.reglages.set_etat_outil("vérification…".into());
-            let o = a.moteur.outils();
-            std::thread::spawn(move || {
-                let r = o.mettre_a_jour_ytdlp();
+            a.reglages.set_etat_outil(if a.moteur.nombre_actives() > 0 {
+                "vérification à la fin des vidéos en cours…".into()
+            } else {
+                "vérification…".into()
+            });
+            // Le moteur fait la vérification quand rien ne tourne, sans nouveau départ d'ici là (passe finale).
+            a.moteur.demander_mise_a_jour(Box::new(move |r| {
                 let _ = slint::invoke_from_event_loop(move || {
                     avec(|a| {
                         a.reglages.set_etat_outil(match &r {
-                            Ok(_) => "à jour".into(),
-                            Err(e) => e.clone().into(),
+                            Ok(t) | Err(t) => t.clone().into(),
                         });
                         remplir_reglages(a);
                     });
                 });
-            });
+            }));
         });
     });
     r.on_effacer_secours(|| {
@@ -458,7 +510,7 @@ fn remplir_reglages(a: &Rc<Appli>) {
     a.reglages.set_demarrage_windows(r.demarrage_windows);
     a.reglages.set_notifications(r.notifications);
     a.reglages.set_simultanes(i32::from(r.simultanes));
-    a.reglages.set_version_outil(format!("yt-dlp {}", version_ytdlp_cache(&o)).into());
+    a.reglages.set_version_outil(format!("yt-dlp {}", a.moteur.version_ytdlp()).into());
     if a.reglages.get_etat_outil().is_empty() {
         a.reglages.set_etat_outil("vérifié chaque jour, mis à jour tout seul".into());
     }
@@ -488,21 +540,6 @@ fn remplir_reglages(a: &Rc<Appli>) {
         )
         .into(),
     );
-}
-
-/// La version de yt-dlp, lue une fois par minute au plus (c'est un programme à lancer).
-fn version_ytdlp_cache(o: &crate::outils::Outils) -> String {
-    thread_local! { static V: RefCell<Option<(String, Instant)>> = const { RefCell::new(None) }; }
-    V.with(|v| {
-        if let Some((s, t)) = v.borrow().as_ref()
-            && t.elapsed() < Duration::from_secs(60)
-        {
-            return s.clone();
-        }
-        let s = o.version_ytdlp().unwrap_or_else(|| "absent".into());
-        *v.borrow_mut() = Some((s.clone(), Instant::now()));
-        s
-    })
 }
 
 fn demande_icone(d: Demande) {
@@ -535,44 +572,106 @@ fn quitter(a: &Rc<Appli>) {
     }
     a.moteur.arreter_tout();
     journal::ecrire("logiciel", "arrêt demandé par David");
+    // Pas d'icône « fantôme » près de l'horloge.
+    a.zone.borrow_mut().take();
     let _ = slint::quit_event_loop();
 }
 
-/// Demande la vignette d'une vidéo (téléchargée une fois dans `%LOCALAPPDATA%\YTD\vignettes`).
-fn vignette(a: &Rc<Appli>, id: &VideoId) -> Image {
-    if let Some(i) = a.vignettes.borrow().get(id.texte()) {
-        return i.clone();
-    }
-    if a.demandees.borrow_mut().insert(id.texte().to_string()) {
-        let id = id.clone();
-        std::thread::spawn(move || {
+/// Le fil des vignettes : une seule requête à la fois, 10 s au plus, fichier temporaire puis renommage.
+fn lancer_vignettes() -> std::sync::mpsc::Sender<VideoId> {
+    let (envoi, reception) = std::sync::mpsc::channel::<VideoId>();
+    std::thread::spawn(move || {
+        let config = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).build();
+        let agent: ureq::Agent = config.into();
+        for id in reception {
             let dossier = config::dossier_donnees().join("vignettes");
             let fichier = dossier.join(format!("{id}.jpg"));
-            if !fichier.is_file() {
+            let mut pret = fichier.is_file();
+            if !pret {
                 let _ = std::fs::create_dir_all(&dossier);
                 let url = format!("https://i.ytimg.com/vi/{id}/mqdefault.jpg");
-                let octets = ureq::get(&url).call().ok().and_then(|mut r| r.body_mut().read_to_vec().ok());
-                match octets {
-                    Some(o) if !o.is_empty() => {
-                        let _ = std::fs::write(&fichier, o);
-                    }
-                    _ => return,
+                let octets = agent.get(&url).call().ok().and_then(|mut r| r.body_mut().read_to_vec().ok());
+                if let Some(o) = octets.filter(|o| !o.is_empty()) {
+                    let tmp = fichier.with_extension("jpg.tmp");
+                    pret = std::fs::write(&tmp, o).is_ok() && std::fs::rename(&tmp, &fichier).is_ok();
                 }
             }
             let _ = slint::invoke_from_event_loop(move || {
                 avec(|a| {
-                    if let Ok(i) = Image::load_from_path(&fichier) {
-                        a.vignettes.borrow_mut().insert(id.texte().to_string(), i);
+                    let image = if pret { Image::load_from_path(&fichier).ok() } else { None };
+                    match image {
+                        Some(i) => {
+                            a.vignettes.borrow_mut().insert(id.texte().to_string(), i);
+                        }
+                        None => {
+                            a.vignettes_echec.borrow_mut().insert(id.texte().to_string(), Instant::now());
+                            a.demandees.borrow_mut().remove(id.texte());
+                        }
                     }
                 });
             });
-        });
+        }
+    });
+    envoi
+}
+
+/// La vignette d'une vidéo (téléchargée une fois dans `%LOCALAPPDATA%\YTD\vignettes`, nouvel essai 5 min après un
+/// échec).
+fn vignette(a: &Rc<Appli>, id: &VideoId) -> Image {
+    if let Some(i) = a.vignettes.borrow().get(id.texte()) {
+        return i.clone();
+    }
+    let trop_tot = a.vignettes_echec.borrow().get(id.texte()).is_some_and(|t| t.elapsed() < Duration::from_secs(300));
+    if !trop_tot && a.demandees.borrow_mut().insert(id.texte().to_string()) {
+        let _ = a.file_vignettes.send(id.clone());
     }
     Image::default()
 }
 
-/// Remet la fenêtre et l'icône à jour depuis la mémoire.
+/// Met un modèle à jour sur place : seules les lignes qui changent sont touchées, la liste ne saute pas.
+fn maj_modele<T: Clone + PartialEq + 'static>(modele: &VecModel<T>, nouveau: Vec<T>) {
+    if nouveau.len() != modele.row_count() {
+        modele.set_vec(nouveau);
+        return;
+    }
+    for (i, l) in nouveau.into_iter().enumerate() {
+        if modele.row_data(i).as_ref() != Some(&l) {
+            modele.set_row_data(i, l);
+        }
+    }
+}
+
+/// L'état court (barre d'état, icône) et le nom du projet actif.
+fn etat_court(m: &Memoire) -> (String, String) {
+    let telechargements = m.lignes.iter().filter(|l| l.etape.occupe_telechargement()).count();
+    let conversion = m.lignes.iter().any(|l| l.etape.occupe_preparation());
+    let etat = if m.tout_en_pause {
+        "Tout est en pause".to_string()
+    } else if telechargements == 0 && !conversion {
+        "Rien en cours".to_string()
+    } else {
+        format!(
+            "{telechargements} téléchargement{}{}",
+            if telechargements > 1 { "s" } else { "" },
+            if conversion { " · 1 conversion (carte graphique)" } else { "" }
+        )
+    };
+    let actif = m.actif.as_ref().and_then(|id| m.projet(id)).map(|p| p.nom.clone()).unwrap_or_else(|| "—".into());
+    (etat, actif)
+}
+
+/// Remet la fenêtre et l'icône à jour depuis la mémoire. Fenêtre cachée : seule l'icône est tenue à jour.
 fn rafraichir(a: &Rc<Appli>) {
+    if !a.principale.window().is_visible() {
+        let (etat, actif, pause) = a.service.lire(|m| {
+            let (e, ac) = etat_court(m);
+            (e, ac, m.tout_en_pause)
+        });
+        if let Some(z) = a.zone.borrow().as_ref() {
+            z.mettre_a_jour(&etat, &actif, pause);
+        }
+        return;
+    }
     let m = a.service.lire(Memoire::clone);
     // Le projet affiché : celui choisi, sinon l'actif, sinon le premier.
     let mut choisi = a.choisi.borrow().clone().filter(|id| m.projet(id).is_some());
@@ -593,8 +692,9 @@ fn rafraichir(a: &Rc<Appli>) {
         actif: m.actif.as_deref() == Some(pr.id.as_str()),
         choisi: choisi.as_deref() == Some(pr.id.as_str()),
     };
-    p.set_projets(ModelRc::new(VecModel::from(m.projets.iter().filter(|p| !p.termine).map(projet_ui).collect::<Vec<_>>())));
-    p.set_termines(ModelRc::new(VecModel::from(m.projets.iter().filter(|p| p.termine).map(projet_ui).collect::<Vec<_>>())));
+    // Modèles gardés et mis à jour sur place : recréés à chaque tour, ils perdraient des clics (passe finale).
+    maj_modele(&a.projets, m.projets.iter().filter(|p| !p.termine).map(projet_ui).collect());
+    maj_modele(&a.termines, m.projets.iter().filter(|p| p.termine).map(projet_ui).collect());
     p.set_a_un_projet(choisi.is_some());
 
     if let Some(id) = &choisi {
@@ -607,6 +707,7 @@ fn rafraichir(a: &Rc<Appli>) {
         p.set_projet_nom(pr.as_ref().map(|p| p.nom.clone()).unwrap_or_default().into());
         p.set_projet_dossier(pr.as_ref().map(|p| p.dossier.clone()).unwrap_or_default().into());
         p.set_projet_termine(pr.as_ref().is_some_and(|p| p.termine));
+        p.set_projet_actif(m.actif.as_deref() == Some(id.as_str()));
         p.set_projet_resume(
             format!(
                 "· {} vidéo{} · {en_cours} en cours{}{}",
@@ -632,32 +733,14 @@ fn rafraichir(a: &Rc<Appli>) {
             })
             .map(|l| ligne_ui(&m, l, vignette(a, &l.video)))
             .collect();
-        // Mise à jour sur place quand le nombre de lignes ne change pas (la liste ne saute pas en haut).
-        if visibles.len() == a.lignes.row_count() {
-            for (i, l) in visibles.into_iter().enumerate() {
-                a.lignes.set_row_data(i, l);
-            }
-        } else {
-            a.lignes.set_vec(visibles);
-        }
+        maj_modele(&a.lignes, visibles);
     } else if a.lignes.row_count() > 0 {
         a.lignes.set_vec(Vec::new());
     }
 
     // Barre d'état et icône.
-    let telechargements = m.lignes.iter().filter(|l| l.etape.occupe_telechargement()).count();
-    let conversion = m.lignes.iter().any(|l| l.etape.occupe_preparation());
-    let etat = if m.tout_en_pause {
-        "Tout est en pause".to_string()
-    } else if telechargements == 0 && !conversion {
-        "Rien en cours".to_string()
-    } else {
-        format!(
-            "{telechargements} téléchargement{}{}",
-            if telechargements > 1 { "s" } else { "" },
-            if conversion { " · 1 conversion (carte graphique)" } else { "" }
-        )
-    };
+    let (etat, actif) = etat_court(&m);
+    p.set_en_pause(m.tout_en_pause);
     p.set_barre_gauche(etat.clone().into());
     p.set_barre_secours(
         match m.secours_connecte_le {
@@ -666,14 +749,13 @@ fn rafraichir(a: &Rc<Appli>) {
         }
         .into(),
     );
-    p.set_barre_outil(format!("yt-dlp {}", version_ytdlp_cache(&a.moteur.outils())).into());
+    p.set_barre_outil(format!("yt-dlp {}", a.moteur.version_ytdlp()).into());
     // Un message s'efface au bout de 6 s.
     let expire = a.message.borrow().as_ref().is_some_and(|(_, t)| t.elapsed() > Duration::from_secs(6));
     if expire {
         *a.message.borrow_mut() = None;
         p.set_message(SharedString::new());
     }
-    let actif = m.actif.as_ref().and_then(|id| m.projet(id)).map(|p| p.nom.clone()).unwrap_or_else(|| "—".into());
     if let Some(z) = a.zone.borrow().as_ref() {
         z.mettre_a_jour(&etat, &actif, m.tout_en_pause);
     }

@@ -78,7 +78,11 @@ impl Zone {
                 repondre(Demande::Ouvrir);
             }
         }));
-        let mut b = TrayIconBuilder::new().with_menu(Box::new(menu)).with_tooltip("YouTube Downloader");
+        // Clic gauche : la fenêtre seulement (le menu s'ouvre au clic droit).
+        let mut b = TrayIconBuilder::new()
+            .with_menu(Box::new(menu))
+            .with_menu_on_left_click(false)
+            .with_tooltip("YouTube Downloader");
         if let Some(i) = image() {
             b = b.with_icon(i);
         }

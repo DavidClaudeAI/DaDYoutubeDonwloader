@@ -97,7 +97,13 @@ document.addEventListener("yt-navigate-finish", () => {
   document.getElementById(ID_BOUTON)?.remove();
   setTimeout(injecter, 800);
 });
+// Filet si l'événement de YouTube manque : au plus une vérification toutes les 500 ms.
+let attente = null;
 new MutationObserver(() => {
-  if (videoIdCourante() && !document.getElementById(ID_BOUTON)) injecter();
+  if (attente) return;
+  attente = setTimeout(() => {
+    attente = null;
+    if (videoIdCourante() && !document.getElementById(ID_BOUTON)) injecter();
+  }, 500);
 }).observe(document.documentElement, { childList: true, subtree: true });
 injecter();

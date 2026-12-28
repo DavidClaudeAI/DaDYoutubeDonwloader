@@ -93,14 +93,25 @@ impl Outils {
             journal::ecrire("moteur", "yt-dlp ne répond pas : pas de mise à jour, copie de sécurité gardée");
             return Err("yt-dlp ne répond pas".into());
         }
+        let avant = self.version_ytdlp().unwrap_or_default();
         let bak = y.with_extension("exe.bak");
         std::fs::copy(y, &bak).map_err(|e| format!("copie de sécurité impossible ({e})"))?;
         // Borné : un `-U` bloqué ne gèle jamais la file.
         let r = processus::executer_borne(y, &["-U".into()], 300);
+        let code = r.as_ref().map(|x| x.0).unwrap_or(1);
         match self.version_ytdlp() {
+            // Jamais « à jour » sur un échec (passe finale : pas de rapport faussement rassurant).
+            Some(v) if code != 0 => {
+                journal::ecrire("moteur", &format!("vérification de yt-dlp impossible (code {code}) : {v} gardé"));
+                Err(format!("vérification impossible (réseau ?) : version {v} gardée"))
+            }
+            Some(v) if v == avant => {
+                journal::ecrire("moteur", &format!("yt-dlp déjà à jour : {v}"));
+                Ok(format!("déjà à jour ({v})"))
+            }
             Some(v) => {
-                journal::ecrire("moteur", &format!("yt-dlp à jour : {v}"));
-                Ok(v)
+                journal::ecrire("moteur", &format!("yt-dlp mis à jour : {avant} → {v}"));
+                Ok(format!("mis à jour vers {v}"))
             }
             None => {
                 let remis = std::fs::copy(&bak, y).is_ok();

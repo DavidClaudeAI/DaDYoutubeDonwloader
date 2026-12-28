@@ -62,7 +62,14 @@ pub struct Moteur {
     fermeture: AtomicBool,
     reveil: (Mutex<bool>, Condvar),
     sur_evenement: Box<dyn Fn(Evenement) + Send + Sync>,
+    /// Version de yt-dlp, lue par le fil du moteur (jamais par celui de la fenêtre ; passe finale).
+    version: Mutex<String>,
+    /// « Vérifier » des réglages : faite par le moteur quand rien ne tourne ; aucun départ en attendant.
+    maj_demandee: Mutex<Option<ReponseMaj>>,
 }
+
+/// Ce qu'on rend à la fenêtre après une vérification de yt-dlp.
+pub type ReponseMaj = Box<dyn FnOnce(Result<String, String>) + Send>;
 
 impl std::fmt::Debug for Moteur {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -96,6 +103,8 @@ impl Moteur {
             fermeture: AtomicBool::new(false),
             reveil: (Mutex::new(false), Condvar::new()),
             sur_evenement,
+            version: Mutex::new("…".into()),
+            maj_demandee: Mutex::new(None),
         })
     }
 
@@ -108,9 +117,26 @@ impl Moteur {
     }
 
     /// Démarre la boucle : réveil à chaque changement de la file, et toutes les 5 s (disques revenus, D3).
+    /// La version de yt-dlp connue (lue au démarrage et après chaque mise à jour).
+    pub fn version_ytdlp(&self) -> String {
+        self.version.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn relire_version(&self) {
+        let v = self.outils().version_ytdlp().unwrap_or_else(|| "absent".into());
+        *self.version.lock().unwrap_or_else(|e| e.into_inner()) = v;
+    }
+
+    /// « Vérifier » : la mise à jour est faite par le moteur dès que rien ne tourne (aucun nouveau départ d'ici là).
+    pub fn demander_mise_a_jour(&self, reponse: ReponseMaj) {
+        *self.maj_demandee.lock().unwrap_or_else(|e| e.into_inner()) = Some(reponse);
+        self.reveiller();
+    }
+
     pub fn demarrer(self: &Arc<Self>) {
         let m = Arc::clone(self);
         let _ = std::thread::Builder::new().name("moteur".into()).spawn(move || {
+            m.relire_version();
             while !m.fermeture.load(Ordering::SeqCst) {
                 m.tour();
                 let (verrou, cv) = &m.reveil;
@@ -134,11 +160,19 @@ impl Moteur {
         // Mise à jour de yt-dlp : décidée d'après la mémoire (aucune vidéo active), AVANT de démarrer quoi que ce
         // soit, et bornée dans le temps (revue n° 2).
         let rien_actif = self.service.lire(|m| !m.lignes.iter().any(|l| l.etape.active())) && self.taches().is_empty();
+        let demandee = self.maj_demandee.lock().unwrap_or_else(|e| e.into_inner()).is_some();
         if rien_actif {
             let o = self.outils();
-            if o.mise_a_jour_due() {
-                let _ = o.mettre_a_jour_ytdlp();
+            if demandee || o.mise_a_jour_due() {
+                let r = o.mettre_a_jour_ytdlp();
+                self.relire_version();
+                if let Some(reponse) = self.maj_demandee.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                    reponse(r);
+                }
             }
+        } else if demandee {
+            // Une vérification attend que les vidéos en cours finissent : pas de nouveau départ.
+            return;
         }
         if self.fermeture.load(Ordering::SeqCst) {
             return;
@@ -326,6 +360,13 @@ impl Moteur {
                 a.arreter();
             }
         }
+        // Les fils lâchent leurs fichiers (3 s au plus), puis aucune copie des cookies ne reste (G9, passe finale).
+        for _ in 0..30 {
+            if self.taches().is_empty() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
         secours::balayer_copies();
     }
 
@@ -443,7 +484,9 @@ impl Moteur {
         let mut p = match Processus::lancer_suspendu(exe, args) {
             Ok(p) => p,
             Err(e) => {
-                journal::ecrire("moteur", &format!("lancement de {} impossible ({e})", exe.display()));
+                // Jamais muet : la vidéo passe en erreur au lieu de rester bloquée sur son étape (passe finale).
+                let nom = exe.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                self.echec(ctx, &format!("Impossible de lancer {nom} ({e}) : « Réessayer » dans un instant."), Suite::Definitive);
                 return None;
             }
         };
@@ -482,6 +525,10 @@ impl Moteur {
             && t.execution == execution
         {
             t.arreteur = None;
+        }
+        // « Quitter » : on ne suit pas le chemin d'échec (il effacerait des .part ou une conversion finie).
+        if self.fermeture.load(Ordering::SeqCst) {
+            return None;
         }
         Some((code, erreurs))
     }

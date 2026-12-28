@@ -108,6 +108,7 @@ fn main() {
     ])));
     f.set_termines(ModelRc::new(VecModel::from(vec![projet("p5", "Vidéo 12", "", false); 6])));
     f.set_a_un_projet(true);
+    f.set_projet_actif(true);
     f.set_projet_nom("Vidéo 18".into());
     f.set_projet_dossier(r"F:\Montages\Vidéo 18\Sources".into());
     f.set_projet_resume("· 12 vidéos · 3 en cours · 1 erreur · 41,2 Go".into());

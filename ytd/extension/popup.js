@@ -22,7 +22,9 @@ function pastille(classe, texte) {
   $("pastille-texte").textContent = texte;
 }
 
-const envoyer = (cmd, champs = {}) => chrome.runtime.sendMessage({ cmd, ...champs });
+// Un service worker en train de redémarrer peut faire échouer l'envoi : on le dit au lieu de rester sur « … ».
+const envoyer = (cmd, champs = {}) =>
+  chrome.runtime.sendMessage({ cmd, ...champs }).catch((e) => ({ type: "liaison_cassee", liaison: "reconnexion", detail: e.message }));
 
 const MESSAGES = {
   aucun_projet_actif: "Aucun projet actif : crée ou choisis un projet.",
@@ -44,6 +46,11 @@ const MESSAGES = {
   pas_connecte: "Tu n'es pas encore connecté dans la fenêtre privée.",
   fermeture_impossible: "Connecté, mais la fenêtre privée n'a pas pu se fermer : ferme-la toi-même.",
   delai_depasse: "Pas de réponse du logiciel : vérifie la liste dans la fenêtre de YouTube Downloader.",
+  domaine_refuse: "Ces cookies ne sont pas ceux de YouTube : rien n'a été gardé.",
+  cookies_invalides: "Cookies illisibles : reconnecte-toi dans une nouvelle fenêtre privée.",
+  liaison_cassee: "La liaison avec le logiciel est coupée : relance YouTube Downloader.",
+  logiciel_ferme: "YouTube Downloader est fermé : lance-le depuis le menu Démarrer.",
+  logiciel_injoignable: "YouTube Downloader ne répond pas : quitte-le depuis l'icône près de l'horloge, puis relance-le.",
   commande_refusee: "Commande refusée.",
 };
 
@@ -56,8 +63,8 @@ function texteErreur(r) {
 function idDepuisUrl(url) {
   try {
     const u = new URL(url);
-    if (!u.hostname.endsWith("youtube.com")) return null;
-    const court = u.pathname.match(/^\/shorts\/([A-Za-z0-9_-]{11})/);
+    if (!["www.youtube.com", "youtube.com", "m.youtube.com"].includes(u.hostname)) return null;
+    const court = u.pathname.match(/^\/(?:shorts|live)\/([A-Za-z0-9_-]{11})/);
     const id = court ? court[1] : u.searchParams.get("v");
     return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
   } catch {
@@ -136,7 +143,7 @@ function dateCourte(secondes) {
 const ETATS = {
   rangee: "Rangée",
   en_attente: "En attente",
-  informations: "En préparation",
+  informations: "Informations en cours",
   telechargement: "En téléchargement",
   telechargee: "Téléchargée, en attente de conversion",
   preparation: "En conversion",

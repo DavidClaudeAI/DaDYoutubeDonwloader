@@ -152,6 +152,18 @@ Réponses **fabriquées par le relais** : `logiciel_ferme` (rien n'écoute sur l
 `logiciel_injoignable`. Erreurs communes : `type_inconnu`, `version`, `message_invalide`, `projet_inconnu`,
 `projet_termine`, `video_invalide`.
 
+**Mise à jour après la réalisation (28/12, passe finale)** — le contrat réellement implémenté :
+- `etat` rend aussi `montages` (dossier des montages), `secours_connecte_le` (au lieu de `cookies_recus_a`) et le
+  `dossier` de chaque projet (du logiciel vers l'extension seulement ; la page YouTube reçoit un état réduit, sans
+  dossiers). `ajoutee` et `deja_presente` portent `projetId`.
+- Codes d'erreur ajoutés : `memoire_non_ecrite` (rien n'est annoncé tant que la mémoire n'est pas écrite) et
+  `cookies_non_gardes`. Le relais refuse lui-même un message invalide (sans rien lancer).
+- Idempotence par **type + `id`** ; `ouvrir` et `ouvrir_nouveau_projet` ne sont jamais gardés.
+- Dans la fenêtre, **regarder un projet ne le rend pas actif** (bouton « Rendre actif ») ; dans le popup, choisir un
+  projet le rend actif — **à confirmer par David**. « Annuler » n'est plus proposé dans la fenêtre : « Retirer du
+  projet » (avec confirmation) arrête et efface le travail en cours, ou sort une vidéo rangée de la liste sans toucher
+  au fichier.
+
 **Règles du contrat**
 - **Idempotence** : une demande déjà traitée (même `id`) renvoie la même réponse, sans refaire l'action. Si le port
   tombe pendant un `ajouter`, l'extension rejoue la demande après reconnexion avec le même `id`.
