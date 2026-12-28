@@ -1,2 +1,5 @@
 # Fichiers Pencil : contenu chiffré, jamais de conversion de fin de ligne
 *.pen binary
+
+# Scripts shell (crochets git) : toujours LF, sinon sh échoue sous Windows
+.githooks/* text eol=lf
