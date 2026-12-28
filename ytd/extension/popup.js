@@ -129,7 +129,7 @@ function majDossierPropose() {
   const nom = $("nom").value.trim();
   const montages = etat?.montages;
   $("dossier-propose").textContent = montages
-    ? `${montages}\\${nom || "…"}\\Sources`
+    ? `${montages}\\${nom || "…"}`
     : "Règle d'abord le dossier des montages dans le logiciel, ou choisis un autre dossier.";
   $("creer").textContent = video ? "Créer et ajouter la vidéo" : "Créer le projet";
   $("creer").disabled = !nom;
@@ -272,7 +272,7 @@ $("creer").addEventListener("click", async () => {
 });
 
 $("autre-dossier").addEventListener("click", async () => {
-  const r = await envoyer("ouvrir_nouveau_projet", { nom: $("nom").value.trim(), videoId: video?.videoId });
+  const r = await envoyer("creer_projet_autre_dossier", { nom: $("nom").value.trim(), videoId: video?.videoId });
   if (r.type === "ok") window.close();
   else message(texteErreur(r));
 });

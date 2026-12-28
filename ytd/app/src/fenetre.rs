@@ -6,10 +6,12 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use ytd_coeur::file::Ajout;
 use ytd_coeur::{Etape, Ligne, Memoire, VideoId};
 
 use crate::moteur::{Evenement, Moteur};
@@ -42,7 +44,6 @@ struct Appli {
     file_vignettes: std::sync::mpsc::Sender<VideoId>,
     vignettes: RefCell<HashMap<String, Image>>,
     demandees: RefCell<HashSet<String>>,
-    video_nouveau: RefCell<Option<VideoId>>,
     dossier_touche: Cell<bool>,
     message: RefCell<Option<(String, Instant)>>,
     dossier_sources: RefCell<String>,
@@ -152,7 +153,6 @@ pub fn lancer(service: Arc<Service>, moteur: Arc<Moteur>, au_demarrage: bool) ->
         file_vignettes: lancer_vignettes(),
         vignettes: RefCell::new(HashMap::new()),
         demandees: RefCell::new(HashSet::new()),
-        video_nouveau: RefCell::new(None),
         dossier_touche: Cell::new(false),
         message: RefCell::new(None),
         dossier_sources: RefCell::new(String::new()),
@@ -183,25 +183,84 @@ pub fn lancer(service: Arc<Service>, moteur: Arc<Moteur>, au_demarrage: bool) ->
 pub fn montrer_principale() {
     avec(|a| {
         let _ = a.principale.show();
+        // Déjà ouverte derrière Brave ou réduite : `show` seul ne la ramène pas devant (banc du 28/12).
+        amener_devant(a.principale.window());
         rafraichir(a);
     });
 }
 
-/// « Choisir un autre dossier… » depuis l'extension : la fenêtre Nouveau projet, pré-remplie, au premier plan.
-pub fn ouvrir_nouveau_projet(nom: String, video: Option<VideoId>) {
-    avec(|a| preparer_nouveau(a, &nom, video));
+/// « Autre dossier… » depuis le popup (banc du 28/12) : seule la fenêtre Windows de choix de dossier s'ouvre. Le projet
+/// est créé avec le nom tapé dans le popup (déjà vérifié), rendu actif, la vidéo y est ajoutée, et une notification le
+/// confirme : le popup s'est fermé dès que la fenêtre de choix est passée devant. Une seule fenêtre de choix à la fois.
+pub fn creer_projet_autre_dossier(service: Arc<Service>, moteur: Arc<Moteur>, nom: String, video: Option<VideoId>) {
+    static OUVERTE: AtomicBool = AtomicBool::new(false);
+    if OUVERTE.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    // Sur son propre fil : la fenêtre principale et la file continuent pendant que David choisit.
+    std::thread::spawn(move || {
+        let depart = service.lire(|m| m.reglages.dossier_montages.clone());
+        let choix = choisir_dossier(&format!("Où ranger les vidéos de « {nom} »"), depart.as_deref());
+        OUVERTE.store(false, Ordering::SeqCst);
+        let Some(dossier) = choix else { return };
+        let dossier = dossier.to_string_lossy().into_owned();
+        let r = service.modifier(|m| {
+            let id = m.creer_projet(&nom, Some(&dossier), maintenant(), |d| std::fs::create_dir_all(d).map_err(|e| e.to_string()))?;
+            let position = match video {
+                Some(v) => match m.ajouter(v, &id, false, maintenant()) {
+                    Ok(Ajout::Ajoutee { position, .. }) => Some(position),
+                    _ => None,
+                },
+                None => None,
+            };
+            Ok::<_, ytd_coeur::Refus>((id, position))
+        });
+        match r {
+            Ok((id, position)) => {
+                moteur.reveiller();
+                let _ = slint::invoke_from_event_loop(move || {
+                    avec(|a| {
+                        *a.choisi.borrow_mut() = Some(id);
+                        rafraichir(a);
+                    });
+                });
+                let (titre, texte) = texte_projet_cree(&nom, &dossier, position);
+                bureau::notifier(&titre, &texte);
+            }
+            Err(e) => bureau::notifier(&format!("⚠ Projet « {nom} » non créé"), &e.to_string()),
+        }
+    });
 }
 
-fn preparer_nouveau(a: &Rc<Appli>, nom: &str, video: Option<VideoId>) {
+/// La notification d'un projet créé depuis le popup : (titre, texte).
+fn texte_projet_cree(nom: &str, dossier: &str, position: Option<usize>) -> (String, String) {
+    let texte = match position {
+        Some(p) => format!("Vidéo ajoutée, {} dans la file. Rangée dans {dossier}", rang(p)),
+        None => format!("Ses vidéos iront dans {dossier}"),
+    };
+    (format!("＋ Projet « {nom} » créé"), texte)
+}
+
+/// Amène une fenêtre devant Brave (restaurée si elle était réduite).
+fn amener_devant(w: &slint::Window) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    w.set_minimized(false);
+    if let Ok(h) = w.window_handle().window_handle()
+        && let RawWindowHandle::Win32(h) = h.as_raw()
+    {
+        crate::systeme::amener_devant(h.hwnd.get());
+    }
+}
+
+fn preparer_nouveau(a: &Rc<Appli>, nom: &str) {
     a.nouveau.set_nom(nom.into());
     a.dossier_touche.set(false);
     let propose = a.service.lire(|m| m.dossier_propose(nom)).unwrap_or_default();
     a.nouveau.set_dossier(propose.into());
     a.nouveau.set_erreur("".into());
     a.nouveau.set_rendre_actif(true);
-    a.nouveau.set_video(if video.is_some() { "La vidéo ouverte dans Brave sera ajoutée au projet.".into() } else { "".into() });
-    *a.video_nouveau.borrow_mut() = video;
     let _ = a.nouveau.show();
+    amener_devant(a.nouveau.window());
 }
 
 fn dire(a: &Rc<Appli>, texte: &str) {
@@ -257,7 +316,7 @@ fn brancher(a: &Rc<Appli>) {
         });
     });
     p.on_nouveau_projet(|| {
-        avec(|a| preparer_nouveau(a, "", None));
+        avec(|a| preparer_nouveau(a, ""));
     });
     p.on_deplier_termines(|| {
         avec(|a| {
@@ -396,14 +455,10 @@ fn brancher(a: &Rc<Appli>) {
             let dossier = a.nouveau.get_dossier().to_string();
             let actif_avant = a.service.lire(|m| m.actif.clone());
             let rendre_actif = a.nouveau.get_rendre_actif();
-            let video = a.video_nouveau.borrow().clone();
             let r = a.service.modifier(|m| {
                 let id = m.creer_projet(&nom, Some(&dossier), maintenant(), |d| std::fs::create_dir_all(d).map_err(|e| e.to_string()))?;
                 if !rendre_actif {
                     m.actif = actif_avant.clone();
-                }
-                if let Some(v) = video {
-                    let _ = m.ajouter(v, &id, false, maintenant());
                 }
                 Ok::<String, ytd_coeur::Refus>(id)
             });
@@ -528,7 +583,7 @@ fn remplir_reglages(a: &Rc<Appli>) {
     );
     a.reglages.set_montages(
         r.dossier_montages
-            .map(|d| format!("{d} — un nouveau projet y range ses vidéos dans « <nom>\\Sources »."))
+            .map(|d| format!("{d} — un nouveau projet y range ses vidéos dans « <nom> »."))
             .unwrap_or_else(|| "Non réglé : choisis le dossier où tu ranges tes montages.".into())
             .into(),
     );
@@ -761,34 +816,69 @@ fn rafraichir(a: &Rc<Appli>) {
     }
 }
 
-// ─── Notifications (regroupées : plusieurs vidéos rangées ensemble → une seule) ───
+// ─── Notifications (regroupées : plusieurs vidéos dans les mêmes 5 s → une seule) ───
+
+/// Ce qu'une notification regroupe : le titre (ou le rang dans la file) et le projet.
+type Attente = Mutex<Vec<(String, String)>>;
+
+/// Ajoute un élément à son groupe ; le premier lance l'envoi, 5 s plus tard, de tout ce qui s'est accumulé.
+fn regrouper(attente: &'static Attente, element: (String, String), envoyer: fn(&[(String, String)])) {
+    let premier = {
+        let mut v = attente.lock().unwrap_or_else(|p| p.into_inner());
+        v.push(element);
+        v.len() == 1
+    };
+    if premier {
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(5));
+            let lot = std::mem::take(&mut *attente.lock().unwrap_or_else(|p| p.into_inner()));
+            if !lot.is_empty() {
+                envoyer(&lot);
+            }
+        });
+    }
+}
+
+/// Le texte d'une notification « ajoutée » : (titre, texte).
+fn texte_ajout(lot: &[(String, String)]) -> (String, String) {
+    match lot {
+        [(rang, projet)] => (format!("＋ Ajoutée à {projet}"), format!("{rang} dans la file")),
+        plusieurs => {
+            let projet = &plusieurs[0].1;
+            let titre = if plusieurs.iter().all(|(_, p)| p == projet) {
+                format!("＋ {} vidéos ajoutées à {projet}", plusieurs.len())
+            } else {
+                format!("＋ {} vidéos ajoutées", plusieurs.len())
+            };
+            (titre, "Elles sont dans la file.".into())
+        }
+    }
+}
+
+/// Une vidéo arrivée de l'extension : la notification confirme qu'elle est bien dans la file (banc du 28/12).
+pub fn annoncer_ajout(service: &Service, projet: String, position: usize) {
+    static ATTENTE: Attente = Mutex::new(Vec::new());
+    if !service.lire(|m| m.reglages.notifications) {
+        return;
+    }
+    regrouper(&ATTENTE, (rang(position), projet), |lot| {
+        let (titre, texte) = texte_ajout(lot);
+        bureau::notifier(&titre, &texte);
+    });
+}
 
 /// Reçoit les événements du moteur, depuis n'importe quel fil.
 pub fn recevoir_evenement(service: &Service, e: Evenement) {
-    static ATTENTE: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+    static ATTENTE: Attente = Mutex::new(Vec::new());
     match e {
         Evenement::Rangee { titre, projet } => {
-            if !service.lire(|m| m.reglages.notifications) {
-                return;
-            }
-            let premier = {
-                let mut v = ATTENTE.lock().unwrap_or_else(|p| p.into_inner());
-                v.push((titre, projet));
-                v.len() == 1
-            };
-            if premier {
-                // Les autres vidéos rangées dans les 5 s rejoignent la même notification.
-                std::thread::spawn(|| {
-                    std::thread::sleep(Duration::from_secs(5));
-                    let lot: Vec<(String, String)> = std::mem::take(&mut *ATTENTE.lock().unwrap_or_else(|p| p.into_inner()));
-                    match lot.as_slice() {
-                        [] => {}
-                        [(titre, projet)] => bureau::notifier(&format!("✓ Rangée dans {projet}"), titre),
-                        plusieurs => bureau::notifier(
-                            &format!("✓ {} vidéos rangées", plusieurs.len()),
-                            &plusieurs.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>().join(" · "),
-                        ),
-                    }
+            if service.lire(|m| m.reglages.notifications) {
+                regrouper(&ATTENTE, (titre, projet), |lot| match lot {
+                    [(titre, projet)] => bureau::notifier(&format!("✓ Rangée dans {projet}"), titre),
+                    plusieurs => bureau::notifier(
+                        &format!("✓ {} vidéos rangées", plusieurs.len()),
+                        &plusieurs.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>().join(" · "),
+                    ),
                 });
             }
         }
@@ -813,5 +903,24 @@ mod tests {
         assert_eq!(taille(Some(412_000_000)), "412 Mo");
         assert_eq!(rang(1), "1ʳᵉ");
         assert_eq!(rang(4), "4ᵉ");
+    }
+
+    #[test]
+    fn notification_ajout() {
+        let un = [("2ᵉ".to_string(), "Vidéo 19".to_string())];
+        assert_eq!(texte_ajout(&un), ("＋ Ajoutée à Vidéo 19".into(), "2ᵉ dans la file".into()));
+        let meme = [("1ʳᵉ".to_string(), "P".to_string()), ("2ᵉ".to_string(), "P".to_string())];
+        assert_eq!(texte_ajout(&meme).0, "＋ 2 vidéos ajoutées à P");
+        let deux = [("1ʳᵉ".to_string(), "P".to_string()), ("1ʳᵉ".to_string(), "Q".to_string())];
+        assert_eq!(texte_ajout(&deux).0, "＋ 2 vidéos ajoutées");
+    }
+
+    #[test]
+    fn notification_projet_cree() {
+        assert_eq!(
+            texte_projet_cree("Vidéo 20", r"E:\Montages\V20", Some(1)),
+            ("＋ Projet « Vidéo 20 » créé".into(), r"Vidéo ajoutée, 1ʳᵉ dans la file. Rangée dans E:\Montages\V20".into())
+        );
+        assert_eq!(texte_projet_cree("P", r"E:\P", None).1, r"Ses vidéos iront dans E:\P");
     }
 }

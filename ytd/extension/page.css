@@ -1,6 +1,6 @@
 /* YouTube Downloader — le bouton « Ajouter » et le message sur la page YouTube. */
 .ytd-bouton {
-  margin-right: 8px;
+  margin: 0 8px;
   height: 36px;
   padding: 0 16px;
   border: none;

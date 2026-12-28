@@ -133,7 +133,7 @@ pub struct Ligne {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Reglages {
-    /// Dossier des montages : les nouveaux projets vont dans `<ce dossier>\<nom>\Sources`.
+    /// Dossier des montages : les nouveaux projets vont dans `<ce dossier>\<nom>`.
     pub dossier_montages: Option<String>,
     /// Téléchargements simultanés, 1 à 4.
     pub simultanes: u8,

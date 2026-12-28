@@ -184,7 +184,7 @@ fn logiciel_ferme_puis_lancer_puis_ajouter_de_bout_en_bout() {
 
     let p = r.echanger(json!({"v":1,"id":"c1","type":"creer_projet","nom":"Vidéo 19"}));
     assert_eq!(p["type"], "projet_cree", "{p}");
-    assert!(montages.join("Vidéo 19").join("Sources").is_dir(), "dossier créé");
+    assert!(montages.join("Vidéo 19").is_dir(), "dossier créé");
     let a = r.echanger(json!({"v":1,"id":"a1","type":"ajouter","videoId":"dQw4w9WgXcQ","projetId":"p1"}));
     assert_eq!((a["type"].as_str(), a["position"].as_u64()), (Some("ajoutee"), Some(1)), "{a}");
     let e = r.echanger(json!({"v":1,"id":"e2","type":"etat","videoId":"dQw4w9WgXcQ"}));

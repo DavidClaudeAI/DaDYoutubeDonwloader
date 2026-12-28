@@ -87,9 +87,10 @@ pub fn candidats(base: &str, extension: &str) -> impl Iterator<Item = String> {
     (1..=99u32).map(move |n| if n == 1 { format!("{base}.{extension}") } else { format!("{base} ({n}).{extension}") })
 }
 
-/// Le dossier proposé pour un nouveau projet : `<dossier des montages>\<nom>\Sources`.
+/// Le dossier proposé pour un nouveau projet : `<dossier des montages>\<nom>`, sans sous-dossier imposé (banc du
+/// 28/12 : David ne nomme pas toujours ce dossier « Sources » ; pour un autre, il le choisit lui-même).
 pub fn dossier_propose(montages: &Path, nom_projet: &str) -> PathBuf {
-    montages.join(nom_projet).join("Sources")
+    montages.join(nom_projet)
 }
 
 #[cfg(test)]
@@ -195,7 +196,7 @@ mod tests {
     fn dossier_propose_suit_la_regle() {
         assert_eq!(
             dossier_propose(Path::new(r"D:\Montages"), "Vidéo 19"),
-            PathBuf::from(r"D:\Montages\Vidéo 19\Sources")
+            PathBuf::from(r"D:\Montages\Vidéo 19")
         );
     }
 }

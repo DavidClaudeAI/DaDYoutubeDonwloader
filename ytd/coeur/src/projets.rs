@@ -51,13 +51,7 @@ impl Memoire {
         maintenant: u64,
         creer_dossier: impl FnOnce(&Path) -> Result<(), String>,
     ) -> Result<String, Refus> {
-        let nom = noms::nettoyer(nom, NOM_PROJET_MAX);
-        if nom.is_empty() {
-            return Err(Refus::NomVide);
-        }
-        if self.projets.iter().any(|p| p.nom.to_lowercase() == nom.to_lowercase()) {
-            return Err(Refus::NomPris);
-        }
+        let nom = self.verifier_nom(nom)?;
         let dossier = match dossier {
             Some(d) => d.trim().to_string(),
             None => self
@@ -71,6 +65,18 @@ impl Memoire {
         self.projets.push(Projet { id: id.clone(), nom, dossier, termine: false, cree_le: maintenant });
         self.actif = Some(id.clone());
         Ok(id)
+    }
+
+    /// Le nom nettoyé d'un nouveau projet, s'il est utilisable (non vide, pas déjà pris).
+    pub fn verifier_nom(&self, nom: &str) -> Result<String, Refus> {
+        let nom = noms::nettoyer(nom, NOM_PROJET_MAX);
+        if nom.is_empty() {
+            return Err(Refus::NomVide);
+        }
+        if self.projets.iter().any(|p| p.nom.to_lowercase() == nom.to_lowercase()) {
+            return Err(Refus::NomPris);
+        }
+        Ok(nom)
     }
 
     fn verifier_dossier(&self, dossier: &str, sauf: Option<&str>) -> Result<(), Refus> {
@@ -176,7 +182,7 @@ mod tests {
         let mut m = memoire();
         let id = m.creer_projet("Vidéo 19", None, 5, ok).expect("créé");
         let p = m.projet(&id).expect("présent");
-        assert_eq!(p.dossier, r"D:\Montages\Vidéo 19\Sources");
+        assert_eq!(p.dossier, r"D:\Montages\Vidéo 19");
         assert_eq!(m.actif.as_deref(), Some(id.as_str()));
     }
 
@@ -188,7 +194,7 @@ mod tests {
         assert_ne!(a, b);
         m.renommer_projet(&a, "A bis").expect("renommé");
         assert_eq!(m.projet(&a).expect("A").nom, "A bis");
-        assert_eq!(m.projet(&a).expect("A").dossier, r"D:\Montages\A\Sources");
+        assert_eq!(m.projet(&a).expect("A").dossier, r"D:\Montages\A");
     }
 
     #[test]

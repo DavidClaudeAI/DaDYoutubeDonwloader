@@ -10,7 +10,7 @@ projet ».
 
 ## Ce qu'il fait
 
-- **Projets** : un nom et un dossier (`<dossier des montages>\<nom>\Sources` proposé tout seul). Projet actif en
+- **Projets** : un nom et un dossier (`<dossier des montages>\<nom>` proposé tout seul, ou n'importe quel dossier choisi). Projet actif en
   rouge, projets terminés rangés dans « TERMINÉS », rouvrables.
 - **File globale** : 2 téléchargements à la fois (1 à 4), **une seule conversion** à la fois ; pause, reprise,
   annulation, « Réessayer », « Passer en premier », « Tout mettre en pause » (pendant un export Resolve).

@@ -105,6 +105,7 @@ component Onglet inherits Rectangle {
 
 export component FenetrePrincipale inherits Window {
     title: "YouTube Downloader";
+    icon: @image-url("../../ressources/icone-64.png");
     preferred-width: 1280px;
     preferred-height: 800px;
     min-width: 960px;
@@ -377,6 +378,7 @@ export component FenetrePrincipale inherits Window {
 
 export component FenetreNouveauProjet inherits Window {
     title: "Nouveau projet — YouTube Downloader";
+    icon: @image-url("../../ressources/icone-64.png");
     width: 480px;
     height: 330px;
     background: Couleurs.fond;
@@ -385,7 +387,6 @@ export component FenetreNouveauProjet inherits Window {
     in-out property <string> dossier;
     in-out property <bool> rendre-actif: true;
     in property <string> erreur;
-    in property <string> video;
     callback nom-change(string);
     callback choisir-dossier();
     callback annuler();
@@ -404,7 +405,6 @@ export component FenetreNouveauProjet inherits Window {
         }
         Text { text: "Le dossier est créé s'il n'existe pas."; color: Couleurs.discret; font-size: 11px; }
         CheckBox { text: "En faire le projet actif"; checked <=> root.rendre-actif; }
-        if root.video != "": Text { text: root.video; color: Couleurs.discret; font-size: 11px; }
         if root.erreur != "": Text { text: root.erreur; color: Couleurs.rouge; font-size: 12px; wrap: word-wrap; }
         Rectangle { vertical-stretch: 1; }
         HorizontalLayout {
@@ -418,6 +418,7 @@ export component FenetreNouveauProjet inherits Window {
 
 export component FenetreSources inherits Window {
     title: "Sources — YouTube Downloader";
+    icon: @image-url("../../ressources/icone-64.png");
     width: 560px;
     height: 460px;
     background: Couleurs.fond;
@@ -455,6 +456,7 @@ export component FenetreSources inherits Window {
 
 export component FenetreReglages inherits Window {
     title: "Réglages — YouTube Downloader";
+    icon: @image-url("../../ressources/icone-64.png");
     width: 560px;
     height: 560px;
     background: Couleurs.fond;
@@ -481,7 +483,7 @@ export component FenetreReglages inherits Window {
             CheckBox { text: "Lancer au démarrage de Windows"; checked <=> root.demarrage-windows; toggled => { root.change(); } }
             Text { text: "Discret, dans la zone près de l'horloge."; color: Couleurs.discret; font-size: 11px; }
         }
-        CheckBox { text: "Notifications (vidéo rangée ou en erreur)"; checked <=> root.notifications; toggled => { root.change(); } }
+        CheckBox { text: "Notifications (vidéo ajoutée, rangée ou en erreur)"; checked <=> root.notifications; toggled => { root.change(); } }
         HorizontalLayout {
             spacing: 12px;
             VerticalLayout {

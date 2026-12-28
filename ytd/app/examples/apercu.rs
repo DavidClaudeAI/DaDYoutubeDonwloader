@@ -70,8 +70,7 @@ fn main() {
         "nouveau" => {
             let f = FenetreNouveauProjet::new().expect("fenêtre");
             f.set_nom("Vidéo 19".into());
-            f.set_dossier(r"F:\Montages\Vidéo 19\Sources".into());
-            f.set_video("La vidéo ouverte dans Brave sera ajoutée au projet.".into());
+            f.set_dossier(r"F:\Montages\Vidéo 19".into());
             f.show().expect("montrer");
             return rendre(&fenetre, 480, 330, &sortie);
         }
@@ -92,7 +91,7 @@ fn main() {
             f.set_etat_outil("vérifié chaque jour, mis à jour tout seul".into());
             f.set_secours("Connecté le 28/12 à 02:48. Utilisé seulement si YouTube bloque. Ton compte principal n'est jamais lu.".into());
             f.set_secours_connecte(true);
-            f.set_montages(r"F:\Montages — un nouveau projet y range ses vidéos dans « <nom>\Sources ».".into());
+            f.set_montages(r"F:\Montages — un nouveau projet y range ses vidéos dans « <nom> ».".into());
             f.set_outils_chemins("ffmpeg : C:\\…\\ffmpeg.exe\nnode : C:\\Program Files\\nodejs\\node.exe".into());
             f.show().expect("montrer");
             return rendre(&fenetre, 560, 560, &sortie);
@@ -110,7 +109,7 @@ fn main() {
     f.set_a_un_projet(true);
     f.set_projet_actif(true);
     f.set_projet_nom("Vidéo 18".into());
-    f.set_projet_dossier(r"F:\Montages\Vidéo 18\Sources".into());
+    f.set_projet_dossier(r"F:\Montages\Vidéo 18".into());
     f.set_projet_resume("· 12 vidéos · 3 en cours · 1 erreur · 41,2 Go".into());
     f.set_onglet_tout("Tout 12".into());
     f.set_onglet_en_cours("En cours 3".into());

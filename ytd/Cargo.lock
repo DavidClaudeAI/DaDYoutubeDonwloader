@@ -4620,6 +4620,7 @@ dependencies = [
  "num-traits",
  "once_cell",
  "pin-weak",
+ "raw-window-handle",
  "slint-macros",
  "unicode-segmentation",
  "vtable",
@@ -6451,6 +6452,7 @@ name = "ytd"
 version = "0.1.0"
 dependencies = [
  "embed-resource",
+ "raw-window-handle",
  "rfd",
  "serde_json",
  "slint",

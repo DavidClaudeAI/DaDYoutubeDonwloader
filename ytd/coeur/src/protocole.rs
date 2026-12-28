@@ -23,7 +23,7 @@ pub enum Demande {
     Etat { video: Option<VideoId> },
     Ajouter { video: VideoId, projet: String, forcer: bool },
     CreerProjet { nom: String, video: Option<VideoId> },
-    OuvrirNouveauProjet { nom: String, video: Option<VideoId> },
+    CreerProjetAutreDossier { nom: String, video: Option<VideoId> },
     ChoisirActif { projet: String },
     Ouvrir,
     Lancer,
@@ -36,7 +36,7 @@ impl Demande {
             Demande::Etat { .. } => "etat",
             Demande::Ajouter { .. } => "ajouter",
             Demande::CreerProjet { .. } => "creer_projet",
-            Demande::OuvrirNouveauProjet { .. } => "ouvrir_nouveau_projet",
+            Demande::CreerProjetAutreDossier { .. } => "creer_projet_autre_dossier",
             Demande::ChoisirActif { .. } => "choisir_actif",
             Demande::Ouvrir => "ouvrir",
             Demande::Lancer => "lancer",
@@ -45,10 +45,10 @@ impl Demande {
     }
 
     /// Une demande qui change la mémoire : sa réponse est gardée pour l'idempotence. `ouvrir` et
-    /// `ouvrir_nouveau_projet` n'ont que des effets sur la fenêtre : jamais gardées, sinon une seconde ouverture
+    /// `creer_projet_autre_dossier` n'ont que des effets sur la fenêtre : jamais gardées, sinon une seconde ouverture
     /// pourrait être avalée comme « déjà traitée » (revue n° 1, constat 5).
     fn modifie(&self) -> bool {
-        !matches!(self, Demande::Etat { .. } | Demande::Lancer | Demande::Ouvrir | Demande::OuvrirNouveauProjet { .. })
+        !matches!(self, Demande::Etat { .. } | Demande::Lancer | Demande::Ouvrir | Demande::CreerProjetAutreDossier { .. })
     }
 }
 
@@ -127,9 +127,9 @@ pub fn lire(octets: &[u8]) -> Result<(String, Demande), Rejet> {
             champs(&["nom", "videoId"])?;
             Demande::CreerProjet { nom: texte("nom")?, video: video(false)? }
         }
-        "ouvrir_nouveau_projet" => {
+        "creer_projet_autre_dossier" => {
             champs(&["nom", "videoId"])?;
-            Demande::OuvrirNouveauProjet { nom: texte("nom")?, video: video(false)? }
+            Demande::CreerProjetAutreDossier { nom: texte("nom")?, video: video(false)? }
         }
         "choisir_actif" => {
             champs(&["projetId"])?;
@@ -177,12 +177,16 @@ pub fn erreur(id: Option<&str>, code: &str, message: &str) -> Value {
 pub enum Effet {
     /// Montrer la fenêtre principale.
     Ouvrir,
-    /// Ouvrir la fenêtre « Nouveau projet » pré-remplie, au premier plan.
-    OuvrirNouveauProjet { nom: String, video: Option<VideoId> },
+    /// « Autre dossier… » du popup : ouvrir seulement la fenêtre Windows de choix de dossier, puis créer le projet
+    /// (nom déjà vérifié), le rendre actif et y ajouter la vidéo (banc du 28/12).
+    CreerProjetAutreDossier { nom: String, video: Option<VideoId> },
     /// Chiffrer et garder les cookies du compte de secours.
     CookiesSecours(Vec<Cookie>),
     /// La file a changé : démarrer ce qui peut l'être.
     FileChangee,
+    /// Une vidéo vient d'entrer dans la file (notification « ajoutée », banc du 28/12). `projet` est le nom du projet,
+    /// `position` son rang dans la file d'attente.
+    VideoAjoutee { projet: String, position: usize },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -193,6 +197,10 @@ pub struct Traitement {
     pub a_ecrire: bool,
     /// Ce qui va au journal : type et `id`, jamais le contenu.
     pub journal: String,
+}
+
+fn nom_projet(m: &Memoire, id: &str) -> String {
+    m.projet(id).map(|p| p.nom.clone()).unwrap_or_default()
 }
 
 fn refus(id: &str, r: &Refus) -> Value {
@@ -261,6 +269,7 @@ pub fn traiter(
         Demande::Ajouter { video, projet, forcer } => match m.ajouter(video.clone(), projet, *forcer, maintenant) {
             Ok(Ajout::Ajoutee { position, .. }) => {
                 effets.push(Effet::FileChangee);
+                effets.push(Effet::VideoAjoutee { projet: nom_projet(m, projet), position });
                 reponse(Some(&id), "ajoutee", json!({"position": position, "projetId": projet}))
             }
             Ok(Ajout::DejaPresente { etape, date }) => {
@@ -271,21 +280,30 @@ pub fn traiter(
         Demande::CreerProjet { nom, video } => match m.creer_projet(nom, None, maintenant, creer_dossier) {
             Ok(projet) => {
                 let dossier = m.projet(&projet).map(|p| p.dossier.clone()).unwrap_or_default();
-                let ajoutee = match video {
-                    Some(v) => matches!(m.ajouter(v.clone(), &projet, false, maintenant), Ok(Ajout::Ajoutee { .. })),
-                    None => false,
+                let position = match video {
+                    Some(v) => match m.ajouter(v.clone(), &projet, false, maintenant) {
+                        Ok(Ajout::Ajoutee { position, .. }) => Some(position),
+                        _ => None,
+                    },
+                    None => None,
                 };
-                if ajoutee {
+                let ajoutee = position.is_some();
+                if let Some(position) = position {
                     effets.push(Effet::FileChangee);
+                    effets.push(Effet::VideoAjoutee { projet: nom_projet(m, &projet), position });
                 }
                 reponse(Some(&id), "projet_cree", json!({"projetId": projet, "dossier": dossier, "video_ajoutee": ajoutee}))
             }
             Err(r) => refus(&id, &r),
         },
-        Demande::OuvrirNouveauProjet { nom, video } => {
-            effets.push(Effet::OuvrirNouveauProjet { nom: nom.clone(), video: video.clone() });
-            reponse(Some(&id), "ok", json!({}))
-        }
+        // Le nom est vérifié tout de suite : une erreur s'affiche dans le popup, avant toute fenêtre de choix.
+        Demande::CreerProjetAutreDossier { nom, video } => match m.verifier_nom(nom) {
+            Ok(nom) => {
+                effets.push(Effet::CreerProjetAutreDossier { nom, video: video.clone() });
+                reponse(Some(&id), "ok", json!({}))
+            }
+            Err(r) => refus(&id, &r),
+        },
         Demande::ChoisirActif { projet } => match m.choisir_actif(projet) {
             Ok(()) => reponse(Some(&id), "ok", json!({})),
             Err(r) => refus(&id, &r),
@@ -412,9 +430,10 @@ mod tests {
         m.creer_projet("P", None, 0, |_| Ok(())).expect("p");
         let t = envoyer(&mut m, json!({"v":1,"id":"a","type":"ajouter","videoId":"dQw4w9WgXcQ","projetId":"p1"}));
         assert_eq!((t.reponse["type"].as_str(), t.reponse["position"].as_u64()), (Some("ajoutee"), Some(1)));
-        assert_eq!(t.effets, vec![Effet::FileChangee]);
+        assert_eq!(t.effets, vec![Effet::FileChangee, Effet::VideoAjoutee { projet: "P".into(), position: 1 }]);
         let t = envoyer(&mut m, json!({"v":1,"id":"b","type":"ajouter","videoId":"dQw4w9WgXcQ","projetId":"p1"}));
         assert_eq!(t.reponse["type"], "deja_presente");
+        assert!(t.effets.is_empty(), "une vidéo déjà présente n'est pas annoncée comme ajoutée");
         assert_eq!(t.reponse["etat"], "en_attente");
         let t = envoyer(&mut m, json!({"v":1,"id":"c","type":"ajouter","videoId":"dQw4w9WgXcQ","projetId":"p9"}));
         assert_eq!(code(&t), Some("projet_inconnu"));
@@ -425,8 +444,9 @@ mod tests {
         let mut m = memoire();
         let t = envoyer(&mut m, json!({"v":1,"id":"a","type":"creer_projet","nom":"Vidéo 19","videoId":"dQw4w9WgXcQ"}));
         assert_eq!(t.reponse["type"], "projet_cree");
-        assert_eq!(t.reponse["dossier"], r"D:\Montages\Vidéo 19\Sources");
+        assert_eq!(t.reponse["dossier"], r"D:\Montages\Vidéo 19");
         assert_eq!(t.reponse["video_ajoutee"], true);
+        assert_eq!(t.effets, vec![Effet::FileChangee, Effet::VideoAjoutee { projet: "Vidéo 19".into(), position: 1 }]);
         assert_eq!(m.actif.as_deref(), Some("p1"));
         let t = envoyer(&mut m, json!({"v":1,"id":"b","type":"creer_projet","nom":"vidéo 19"}));
         assert_eq!(code(&t), Some("nom_pris"));
@@ -452,7 +472,7 @@ mod tests {
         assert_eq!(t.reponse["video"]["projetId"], "p1");
         assert_eq!(t.reponse["video"]["etat"], "en_attente");
         assert_eq!(t.reponse["actif"], "p1");
-        assert_eq!(t.reponse["projets"][0]["dossier"], r"D:\Montages\P\Sources");
+        assert_eq!(t.reponse["projets"][0]["dossier"], r"D:\Montages\P");
         assert_eq!(t.reponse["montages"], r"D:\Montages");
         assert!(!t.a_ecrire);
     }
@@ -466,8 +486,8 @@ mod tests {
         assert_eq!(m.actif.as_deref(), Some("p1"));
         let t = envoyer(&mut m, json!({"v":1,"id":"b","type":"ouvrir"}));
         assert_eq!(t.effets, vec![Effet::Ouvrir]);
-        let t = envoyer(&mut m, json!({"v":1,"id":"c","type":"ouvrir_nouveau_projet","nom":"Vidéo 20","videoId":"dQw4w9WgXcQ"}));
-        assert!(matches!(&t.effets[0], Effet::OuvrirNouveauProjet { nom, video: Some(_) } if nom == "Vidéo 20"));
+        let t = envoyer(&mut m, json!({"v":1,"id":"c","type":"creer_projet_autre_dossier","nom":" Vidéo 20 ","videoId":"dQw4w9WgXcQ"}));
+        assert!(matches!(&t.effets[0], Effet::CreerProjetAutreDossier { nom, video: Some(_) } if nom == "Vidéo 20"));
     }
 
     #[test]

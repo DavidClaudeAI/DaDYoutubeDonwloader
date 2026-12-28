@@ -165,8 +165,14 @@ pub fn executer(args: &[String]) -> i32 {
         };
         // Le relais valide comme le logiciel : un message invalide est refusé ici, sans rien lancer (G2, G15 ;
         // revue n° 1, constat 8).
-        let (id, est_lancer) = match protocole::lire(&demande) {
-            Ok((id, d)) => (Some(id), matches!(d, protocole::Demande::Lancer)),
+        // « Ouvrir » et « Autre dossier… » montrent une fenêtre : le relais (lancé par Brave, qui est au premier plan)
+        // cède au logiciel le droit de passer devant, sinon Windows la laisse derrière Brave (banc du 28/12).
+        let (id, est_lancer, premier_plan) = match protocole::lire(&demande) {
+            Ok((id, d)) => (
+                Some(id),
+                matches!(d, protocole::Demande::Lancer),
+                matches!(d, protocole::Demande::Ouvrir | protocole::Demande::CreerProjetAutreDossier { .. }),
+            ),
             Err(r) => {
                 if repondre(&mut sortie, &protocole::erreur(r.id.as_deref(), r.code, &r.message)).is_err() {
                     return 0;
@@ -188,6 +194,9 @@ pub fn executer(args: &[String]) -> i32 {
                         }
                     }
                 }
+            }
+            if premier_plan && let Some(t) = connexion.as_ref() {
+                systeme::ceder_premier_plan(t);
             }
             transmettre(connexion, &demande)
         };

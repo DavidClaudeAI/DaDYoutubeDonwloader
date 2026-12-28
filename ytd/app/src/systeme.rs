@@ -7,7 +7,7 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle};
 use std::path::PathBuf;
 
 use windows::Win32::Foundation::{
-    CloseHandle, ERROR_ALREADY_EXISTS, ERROR_PIPE_CONNECTED, GetLastError, HANDLE, HLOCAL, LocalFree,
+    CloseHandle, ERROR_ALREADY_EXISTS, ERROR_PIPE_CONNECTED, GetLastError, HANDLE, HLOCAL, HWND, LocalFree,
 };
 use windows::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
@@ -24,6 +24,7 @@ use windows::Win32::System::Threading::{
     CreateMutexW, GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
     PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
+use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindow};
 use windows::core::{HSTRING, PWSTR};
 
 /// Le SID de l'utilisateur courant, en texte (`S-1-5-21-…`).
@@ -194,6 +195,29 @@ pub fn proprietaire_du_tube(tube: &File) -> io::Result<String> {
         }
         let _ = LocalFree(Some(HLOCAL(sd.0)));
         s
+    }
+}
+
+/// Cède au programme qui sert le tube le droit de passer au premier plan. Le relais l'a (il est lancé par Brave, qui
+/// est au premier plan quand David clique dans le popup) et peut le transmettre : c'est la règle de Windows
+/// (`AllowSetForegroundWindow`). Sans ce droit, une fenêtre déjà ouverte reste derrière Brave.
+pub fn ceder_premier_plan(tube: &File) {
+    unsafe {
+        let mut pid = 0u32;
+        if GetNamedPipeServerProcessId(HANDLE(tube.as_raw_handle()), &mut pid).is_ok() {
+            let _ = AllowSetForegroundWindow(pid);
+        }
+    }
+}
+
+/// Amène une fenêtre devant les autres, en la restaurant si elle est réduite dans la barre des tâches.
+pub fn amener_devant(hwnd: isize) {
+    unsafe {
+        let h = HWND(hwnd as *mut core::ffi::c_void);
+        if IsIconic(h).as_bool() {
+            let _ = ShowWindow(h, SW_RESTORE);
+        }
+        let _ = SetForegroundWindow(h);
     }
 }
 

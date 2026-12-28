@@ -145,6 +145,7 @@ fn logiciel(au_demarrage: bool) -> i32 {
     // Les demandes de l'extension qui touchent la fenêtre passent sur le fil principal.
     {
         let m = Arc::clone(&moteur);
+        let pour_ajouts = Arc::clone(&service);
         std::thread::spawn(move || {
             for e in reception {
                 journal::ecrire("logiciel", &format!("effet : {}", nom_effet(&e)));
@@ -153,9 +154,10 @@ fn logiciel(au_demarrage: bool) -> i32 {
                     Effet::Ouvrir => {
                         let _ = slint::invoke_from_event_loop(fenetre::montrer_principale);
                     }
-                    Effet::OuvrirNouveauProjet { nom, video } => {
-                        let _ = slint::invoke_from_event_loop(move || fenetre::ouvrir_nouveau_projet(nom, video));
+                    Effet::CreerProjetAutreDossier { nom, video } => {
+                        fenetre::creer_projet_autre_dossier(Arc::clone(&pour_ajouts), Arc::clone(&m), nom, video);
                     }
+                    Effet::VideoAjoutee { projet, position } => fenetre::annoncer_ajout(&pour_ajouts, projet, position),
                     Effet::CookiesSecours(_) => {}
                 }
             }
@@ -183,8 +185,9 @@ fn alerter(texte: &str) {
 fn nom_effet(e: &Effet) -> &'static str {
     match e {
         Effet::Ouvrir => "ouvrir",
-        Effet::OuvrirNouveauProjet { .. } => "ouvrir_nouveau_projet",
+        Effet::CreerProjetAutreDossier { .. } => "creer_projet_autre_dossier",
         Effet::CookiesSecours(_) => "cookies_secours",
         Effet::FileChangee => "file_changee",
+        Effet::VideoAjoutee { .. } => "video_ajoutee",
     }
 }

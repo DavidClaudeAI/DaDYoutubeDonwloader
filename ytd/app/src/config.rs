@@ -33,6 +33,10 @@ pub fn dossier_donnees() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| {
         std::env::var_os("USERPROFILE").map(|u| PathBuf::from(u).join("AppData").join("Local")).unwrap_or_default()
     });
+    // Les tests unitaires n'écrivent jamais dans les vraies données (ni dans le vrai journal) de David (banc du 28/12).
+    if cfg!(test) {
+        return base.join("YTD-essai-tests-unitaires");
+    }
     base.join(avec_suffixe("YTD".into()))
 }
 

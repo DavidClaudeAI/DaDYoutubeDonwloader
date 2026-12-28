@@ -76,12 +76,30 @@ async function cliquer(evenement) {
   }
 }
 
+// Un élément affiché (YouTube garde dans la page d'anciens blocs cachés qui portent les mêmes noms).
+function visible(el) {
+  return !!el && el.getClientRects().length > 0;
+}
+
+// L'emplacement des boutons sous la vidéo. La page en contient trois qui portent le même nom, dont deux cachés :
+// on ne prend que celui qui est affiché, sinon le bouton peut atterrir dans un bloc invisible (banc du 28/12).
+function emplacement() {
+  const candidats = [
+    ...document.querySelectorAll("ytd-watch-metadata #top-level-buttons-computed"),
+    ...document.querySelectorAll("#top-level-buttons-computed"),
+    ...document.querySelectorAll("ytd-reel-video-renderer[is-active] #actions"),
+  ];
+  return candidats.find(visible) || null;
+}
+
 function injecter() {
-  if (!videoIdCourante() || document.getElementById(ID_BOUTON)) return;
-  const cible =
-    document.querySelector("#top-level-buttons-computed") ||
-    document.querySelector("ytd-reel-video-renderer[is-active] #actions");
+  if (!videoIdCourante()) return;
+  const existant = document.getElementById(ID_BOUTON);
+  if (existant && visible(existant)) return;
+  const cible = emplacement();
   if (!cible) return;
+  // Un bouton resté dans un bloc caché est retiré, puis reposé au bon endroit.
+  existant?.remove();
   const b = document.createElement("button");
   b.id = ID_BOUTON;
   b.className = "ytd-bouton";
@@ -103,7 +121,7 @@ new MutationObserver(() => {
   if (attente) return;
   attente = setTimeout(() => {
     attente = null;
-    if (videoIdCourante() && !document.getElementById(ID_BOUTON)) injecter();
+    if (videoIdCourante() && !visible(document.getElementById(ID_BOUTON))) injecter();
   }, 500);
 }).observe(document.documentElement, { childList: true, subtree: true });
 injecter();

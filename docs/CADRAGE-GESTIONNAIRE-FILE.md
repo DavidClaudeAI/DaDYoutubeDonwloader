@@ -41,9 +41,10 @@ aux lettres, et le facteur les livre directement dans le bon dossier.
 
 1. **Début d'un montage** — « Nouveau projet » : le petit **+** à droite de « PROJETS » dans le logiciel, ou
    « Nouveau projet… » en bas de la liste des projets du popup. Nom `Vidéo 19` ; dossier proposé tout seul
-   (`<dossier des montages>\Vidéo 19\Sources`). Depuis le popup, la vidéo ouverte est ajoutée dans le même geste.
-   Pour un autre dossier, « Choisir un autre dossier… » ouvre la fenêtre « Nouveau projet » **du logiciel**, déjà
-   remplie (§6.2).
+   (`<dossier des montages>\Vidéo 19`, sans sous-dossier « Sources » imposé depuis le banc du 28/12). Depuis le popup, la vidéo ouverte est ajoutée dans le même geste.
+   Pour un autre dossier, « Choisir un autre dossier… » ouvre **seulement** la fenêtre Windows de choix de dossier
+   (le popup se ferme) ; le logiciel crée le projet avec le nom tapé, le rend actif, y ajoute la vidéo et le confirme
+   par une notification (banc du 28/12, §6.2).
 2. **Pendant 3 à 5 jours** — sur une vidéo YouTube : le bouton **« Ajouter »** de la page (projet actif), ou le popup
    (choix du projet). Confirmation « 4ᵉ dans la file » ; on passe tout de suite à la vidéo suivante.
 3. **En arrière-plan** — le logiciel télécharge (2 à la fois), prépare pour Resolve (1 à la fois), vérifie le fichier,
@@ -142,7 +143,7 @@ Limites du native messaging : 1 Mo du logiciel vers le navigateur, 64 Mio dans l
 | `etat {videoId?}` | `etat {protocole, projets[{id, nom, termine, en_cours, erreurs}], actif, cookies_recus_a?, video?: {projetId, etat, date}}` — `etat` **ne lance jamais** le logiciel |
 | `ajouter {videoId, projetId, forcer?}` | `ajoutee {position}` · `deja_presente {etat, date}` · `erreur {code}` |
 | `creer_projet {nom, videoId?}` | `projet_cree {projetId, dossier, video_ajoutee?}` · `erreur {code: nom_vide \| nom_pris \| dossier_impossible}` |
-| `ouvrir_nouveau_projet {nom, videoId?}` | `ok` — le logiciel ouvre **sa** fenêtre « Nouveau projet » pré-remplie, passe devant, et termine seul (choix du dossier, création, ajout de la vidéo) |
+| `creer_projet_autre_dossier {nom, videoId?}` | `ok` (nom vérifié tout de suite, sinon erreur `nom_vide` / `nom_pris`) — le logiciel ouvre seulement la fenêtre Windows de choix de dossier, puis crée le projet, le rend actif, ajoute la vidéo et le confirme par une notification (banc du 28/12) |
 | `choisir_actif {projetId}` | `ok` — **le projet actif est global** (le même partout) ; choisir un projet dans le popup le rend actif |
 | `ouvrir` | `ok` |
 | `lancer` | (traité par le relais) `demarrage_en_cours` puis la réponse de `etat`, ou `logiciel_injoignable` après 10 s |
@@ -158,7 +159,11 @@ Réponses **fabriquées par le relais** : `logiciel_ferme` (rien n'écoute sur l
   dossiers). `ajoutee` et `deja_presente` portent `projetId`.
 - Codes d'erreur ajoutés : `memoire_non_ecrite` (rien n'est annoncé tant que la mémoire n'est pas écrite) et
   `cookies_non_gardes`. Le relais refuse lui-même un message invalide (sans rien lancer).
-- Idempotence par **type + `id`** ; `ouvrir` et `ouvrir_nouveau_projet` ne sont jamais gardés.
+- Idempotence par **type + `id`** ; `ouvrir` et `creer_projet_autre_dossier` ne sont jamais gardés. Pour ces deux demandes, le relais (lancé par Brave,
+  au premier plan) cède au logiciel le droit de passer devant (`AllowSetForegroundWindow`) ; « Ouvrir » ramène la
+  fenêtre devant même si elle était déjà ouverte derrière Brave ou réduite (banc du 28/12).
+- Chaque vidéo ajoutée depuis l'extension donne une notification « ＋ Ajoutée à <projet> · 2ᵉ dans la file » (plusieurs
+  en 5 s → une seule ; case « Notifications » des réglages).
 - Dans la fenêtre, **regarder un projet ne le rend pas actif** (bouton « Rendre actif ») ; dans le popup, choisir un
   projet le rend actif — **à confirmer par David**. « Annuler » n'est plus proposé dans la fenêtre : « Retirer du
   projet » (avec confirmation) arrête et efface le travail en cours, ou sort une vidéo rangée de la liste sans toucher
@@ -333,7 +338,7 @@ Chaque garantie a un test qui **échoue si on casse le code** (mutation au point
 | **L1 — le cœur** | Projets, file, tableau d'états §6.3, persistance (`.bak`, version), noms, doublons, `sources.txt`, validation des messages. Sans interface. | G2, G5 à G8, G13, G14, G16. |
 | **L2 — la liaison, de bout en bout** | Relais, tube protégé, instance unique, service worker, `etat` / `ajouter` / `lancer` de l'extension jusqu'au cœur (sans téléchargement réel). **Revue de confidentialité et de robustesse n° 1** (liaison), puis vérification après corrections. Node n'est plus lancé à partir d'ici. | G1, G12, G15 ; une vidéo ajoutée depuis Brave apparaît dans la file. |
 | **L3 — le moteur** | yt-dlp / ffmpeg : essais §6.3, simultanéité, pause, annulation, réessai, vérification, Job Objects, espace disque, disque débranché, cookies du compte de secours (chiffrés), journal. **Revue n° 2** (cookies et processus), puis vérification. | G3, G4, G9 à G11 ; une vraie 4K rangée. |
-| **L4 — l'extension** | Popup (A à F), bouton « Ajouter » de la page, `creer_projet`, `ouvrir_nouveau_projet`, `choisir_actif`. | Les 6 situations reproduites dans Brave. |
+| **L4 — l'extension** | Popup (A à F), bouton « Ajouter » de la page, `creer_projet`, `creer_projet_autre_dossier`, `choisir_actif`. | Les 6 situations reproduites dans Brave. |
 | **L5 — la fenêtre** | Fenêtre principale, Nouveau projet, sources, réglages, icône, notifications regroupées, « Tout mettre en pause », mise à jour de yt-dlp. | Rendus comparés à la maquette. |
 | **L6 — livraison** | Installeur (registre, démarrage avec Windows, outils), README, **passe de relecture finale**, banc par David sur un vrai projet ; retrait de `backend/` et de `backend/cookies.txt` **après son accord**. | Banc David. |
 

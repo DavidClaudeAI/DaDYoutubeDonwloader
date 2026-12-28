@@ -25,30 +25,16 @@ impl std::fmt::Debug for Zone {
     }
 }
 
-/// L'icône dessinée en mémoire (32 × 32) : carré rouge aux coins arrondis et triangle blanc « lecture », comme le logo
-/// de la maquette.
-fn pixels() -> Vec<u8> {
-    const T: i32 = 32;
-    let mut v = vec![0u8; (T * T * 4) as usize];
-    for y in 0..T {
-        for x in 0..T {
-            let (cx, cy) = (x.clamp(6, T - 7), y.clamp(6, T - 7));
-            let dans_carre = (x - cx).pow(2) + (y - cy).pow(2) <= 36;
-            // Triangle : sommets (12, 9), (12, 23), (23, 16).
-            let dans_triangle = (12..=23).contains(&x) && (y - 16).abs() * 11 <= (23 - x) * 7;
-            let i = ((y * T + x) * 4) as usize;
-            if dans_triangle {
-                v[i..i + 4].copy_from_slice(&[255, 255, 255, 255]);
-            } else if dans_carre {
-                v[i..i + 4].copy_from_slice(&[0xe5, 0x48, 0x4d, 255]);
-            }
+/// L'icône du programme (ressource n° 1 de `ytd.exe`, fichier `ressources/ytd.ico` dessiné par David), à la taille des
+/// petites icônes de Windows (elle suit l'échelle d'affichage).
+fn image() -> Option<Icon> {
+    match Icon::from_resource(1, None) {
+        Ok(i) => Some(i),
+        Err(e) => {
+            crate::journal::ecrire("logiciel", &format!("icône du programme illisible ({e})"));
+            None
         }
     }
-    v
-}
-
-fn image() -> Option<Icon> {
-    Icon::from_rgba(pixels(), 32, 32).ok()
 }
 
 impl Zone {

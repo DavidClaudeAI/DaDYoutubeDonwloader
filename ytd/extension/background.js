@@ -252,8 +252,8 @@ chrome.runtime.onMessage.addListener((req, expediteur, repondre) => {
       }
       case "creer_projet":
         return demander("creer_projet", { nom: String(req.nom ?? ""), ...(video ? { videoId: video } : {}) }, true);
-      case "ouvrir_nouveau_projet":
-        return demander("ouvrir_nouveau_projet", { nom: String(req.nom ?? ""), ...(video ? { videoId: video } : {}) });
+      case "creer_projet_autre_dossier":
+        return demander("creer_projet_autre_dossier", { nom: String(req.nom ?? ""), ...(video ? { videoId: video } : {}) });
       case "choisir_actif":
         return demander("choisir_actif", { projetId: String(req.projetId ?? "") });
       case "ouvrir":
