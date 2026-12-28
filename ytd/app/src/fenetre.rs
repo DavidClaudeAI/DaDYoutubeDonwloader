@@ -424,9 +424,16 @@ fn brancher(a: &Rc<Appli>) {
     });
     r.on_effacer_secours(|| {
         avec(|a| {
-            let _ = secours::effacer();
+            // Le moteur cesse d'abord de s'en servir (mémoire), puis le fichier part ; un échec est dit, jamais tu.
             a.service.modifier(|m| m.secours_connecte_le = None);
-            remplir_reglages(a);
+            match secours::effacer() {
+                Ok(()) => remplir_reglages(a),
+                Err(e) => {
+                    journal::ecrire("logiciel", &format!("compte de secours non effacé ({e})"));
+                    remplir_reglages(a);
+                    a.reglages.set_secours(format!("Effacement impossible ({e}) : ferme YouTube Downloader et supprime %LOCALAPPDATA%\\YTD\\secours.bin. Il n'est plus utilisé en attendant.").into());
+                }
+            }
         });
     });
     r.on_changer_montages(|| {

@@ -498,9 +498,18 @@ impl Moteur {
 
     /// Une copie des cookies du compte de secours pour l'essai 3, dans la limite de 3 essais par heure (compteur gardé
     /// dans la mémoire : il survit à un redémarrage).
+    /// Le compte de secours est utilisable : connecté selon la mémoire **et** présent sur le disque (un fichier resté
+    /// après un « Effacer » raté n'est jamais utilisé).
+    fn secours_disponible(&self) -> bool {
+        self.service.lire(|m| m.secours_connecte_le.is_some()) && secours::connecte()
+    }
+
     fn cookies_pour(&self, ligne: &Ligne) -> Result<Option<secours::CopieEssai>, String> {
         if ligne.essai != 3 {
             return Ok(None);
+        }
+        if !self.secours_disponible() {
+            return Err("Le compte de secours n'est pas connecté : connecte-le depuis l'extension.".into());
         }
         let maintenant = maintenant();
         let accorde = self.service.modifier(|m| {
@@ -534,7 +543,7 @@ impl Moteur {
             return self.injoignable(&ctx.projet, "Disque plein : libère de la place, la file reprendra seule.", besoin);
         }
         self.cookies_refuses(erreurs);
-        let (m, s) = recette::classer_echec_ytdlp(erreurs, ctx.ligne.essai, secours::connecte());
+        let (m, s) = recette::classer_echec_ytdlp(erreurs, ctx.ligne.essai, self.secours_disponible());
         if matches!(s, Suite::EssaiSuivant(_)) {
             // Les restes d'un essai ne correspondent plus au suivant (format de repli, ou essai avec cookies).
             travail::effacer_ligne(dossier_travail, &ctx.ligne);

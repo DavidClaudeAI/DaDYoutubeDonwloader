@@ -67,7 +67,7 @@ fn une_vraie_video_est_telechargee_preparee_verifiee_et_rangee() {
     let montages = donnees.join("Montages d'essai é");
     std::fs::write(
         donnees.join("etat.json"),
-        json!({"version": 1, "reglages": {"dossier_montages": montages.to_string_lossy()}}).to_string(),
+        json!({"version": 1, "secours_connecte_le": 1, "reglages": {"dossier_montages": montages.to_string_lossy()}}).to_string(),
     )
     .expect("mémoire");
 

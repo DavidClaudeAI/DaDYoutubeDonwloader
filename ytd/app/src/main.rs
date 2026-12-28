@@ -79,6 +79,8 @@ fn logiciel(au_demarrage: bool) -> i32 {
             return 1;
         }
     };
+    // Verrou à nom fixe, seulement pour que l'installeur sache que YTD tourne (et le ferme avant de le remplacer).
+    let _ouvert = systeme::prendre_verrou(&format!(r"Local\YTD-ouvert{}", config::suffixe_essai().map(|s| format!("-{s}")).unwrap_or_default()));
     journal::nettoyer();
     journal::ecrire("logiciel", &format!("départ (fenêtre : {})", if au_demarrage { "non" } else { "oui" }));
 
