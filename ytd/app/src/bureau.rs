@@ -1,4 +1,5 @@
-//! Le bureau Windows : presse-papiers, Explorateur, démarrage avec Windows, boîte de question, notifications.
+//! Le bureau Windows : presse-papiers, Explorateur, démarrage avec Windows, boîte de question. Les notifications
+//! sont les toasts de YTD (`toasts.rs`, banc du 28/12), plus celles de Windows.
 
 use std::path::Path;
 
@@ -15,8 +16,6 @@ use windows::core::HSTRING;
 
 use crate::journal;
 
-/// Identité d'application des notifications (aussi déclarée par l'installeur).
-pub const AUMID: &str = "YTD.YouTubeDownloader";
 const CLE_RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const NOM_RUN: &str = "YouTube Downloader";
 
@@ -87,49 +86,6 @@ pub fn demarrage_windows(actif: bool) -> Result<(), String> {
     }
 }
 
-/// Déclare l'identité d'application des notifications (nom affiché), pour l'utilisateur courant.
-pub fn declarer_notifications() {
-    unsafe {
-        let mut cle = HKEY::default();
-        let chemin = format!(r"Software\Classes\AppUserModelId\{AUMID}");
-        if RegCreateKeyExW(HKEY_CURRENT_USER, &HSTRING::from(chemin), None, None, REG_OPTION_NON_VOLATILE, KEY_SET_VALUE, None, &mut cle, None)
-            .is_ok()
-        {
-            let large: Vec<u16> = "YouTube Downloader".encode_utf16().chain(Some(0)).collect();
-            let octets = std::slice::from_raw_parts(large.as_ptr().cast::<u8>(), large.len() * 2);
-            let _ = RegSetValueExW(cle, &HSTRING::from("DisplayName"), None, REG_SZ, Some(octets));
-            let _ = RegCloseKey(cle);
-        }
-    }
-}
-
-fn echapper_xml(t: &str) -> String {
-    t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
-}
-
-/// Une notification Windows (essai L0-⑧ : identité déclarée, sans raccourci).
-pub fn notifier(titre: &str, texte: &str) {
-    use windows::Data::Xml::Dom::XmlDocument;
-    use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
-    use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
-    let r = (|| -> windows::core::Result<()> {
-        unsafe {
-            let _ = RoInitialize(RO_INIT_MULTITHREADED);
-        }
-        let xml = XmlDocument::new()?;
-        xml.LoadXml(&HSTRING::from(format!(
-            "<toast><visual><binding template='ToastGeneric'><text>{}</text><text>{}</text></binding></visual></toast>",
-            echapper_xml(titre),
-            echapper_xml(texte)
-        )))?;
-        let toast = ToastNotification::CreateToastNotification(&xml)?;
-        ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(AUMID))?.Show(&toast)
-    })();
-    if let Err(e) = r {
-        journal::ecrire("logiciel", &format!("notification impossible ({e})"));
-    }
-}
-
 /// Question oui / non (« Quitter pendant que la file tourne »).
 pub fn demander(titre: &str, question: &str) -> bool {
     unsafe { MessageBoxW(None::<HWND>, &HSTRING::from(question), &HSTRING::from(titre), MB_YESNO | MB_ICONQUESTION) == IDYES }
@@ -140,15 +96,5 @@ pub fn alerter(titre: &str, texte: &str) {
     use windows::Win32::UI::WindowsAndMessaging::{MB_ICONWARNING, MB_OK};
     unsafe {
         MessageBoxW(None::<HWND>, &HSTRING::from(texte), &HSTRING::from(titre), MB_OK | MB_ICONWARNING);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn xml_echappe() {
-        assert_eq!(echapper_xml(r#"<a & "b">'"#), "&lt;a &amp; &quot;b&quot;&gt;&apos;");
     }
 }

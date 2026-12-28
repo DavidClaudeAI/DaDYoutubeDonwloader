@@ -24,8 +24,8 @@ projet ».
 - **Compte YouTube de secours** : si YouTube bloque (« Sign in to confirm you're not a bot »), le logiciel réessaie
   avec un compte Google de secours (jamais ton compte principal), connecté une fois depuis l'extension, gardé chiffré
   par Windows, 3 essais par heure au plus.
-- **Toujours là** : démarre avec Windows (icône près de l'horloge), la file survit à un redémarrage, une notification
-  signale les vidéos rangées.
+- **Toujours là** : démarre avec Windows (icône près de l'horloge), la file survit à un redémarrage, un petit toast de
+  YTD (cliquable, en bas à droite) signale les vidéos ajoutées, rangées ou en erreur.
 
 ## Installer
 

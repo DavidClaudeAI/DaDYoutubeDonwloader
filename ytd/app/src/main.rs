@@ -19,6 +19,7 @@ mod relais;
 mod secours;
 mod service;
 mod systeme;
+mod toasts;
 mod tube;
 mod zone;
 
@@ -109,7 +110,6 @@ fn logiciel(au_demarrage: bool) -> i32 {
         alerter("YouTube Downloader ne peut pas démarrer : sa liaison avec l'extension est occupée par un autre programme.");
         return 1;
     }
-    bureau::declarer_notifications();
     // Le lancement avec Windows suit le réglage (l'installeur ne le force pas) — seulement pour le logiciel installé,
     // jamais pour une version de développement.
     let installe = std::env::current_exe().is_ok_and(|e| e.to_string_lossy().to_lowercase().contains(r"\programs\ytd\"));
@@ -157,7 +157,9 @@ fn logiciel(au_demarrage: bool) -> i32 {
                     Effet::CreerProjetAutreDossier { nom, video } => {
                         fenetre::creer_projet_autre_dossier(Arc::clone(&pour_ajouts), Arc::clone(&m), nom, video);
                     }
-                    Effet::VideoAjoutee { projet, position } => fenetre::annoncer_ajout(&pour_ajouts, projet, position),
+                    Effet::VideoAjoutee { projet_id, projet, position } => {
+                        fenetre::annoncer(&pour_ajouts, toasts::Annonce::Ajoutee { projet_id, projet, position });
+                    }
                     Effet::CookiesSecours(_) => {}
                 }
             }

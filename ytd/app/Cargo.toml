@@ -19,7 +19,7 @@ path = "src/bin/faux_outil.rs"
 [dependencies]
 ytd-coeur = { path = "../coeur" }
 serde_json = "1"
-slint = { version = "=1.18.1", features = ["renderer-software", "raw-window-handle-06"] }
+slint = { version = "=1.18.1", features = ["renderer-software", "raw-window-handle-06", "unstable-winit-030"] }
 raw-window-handle = "0.6"
 tray-icon = "0.26"
 rfd = "0.18"
@@ -27,9 +27,8 @@ ureq = "3"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [
-    "Data_Xml_Dom",
-    "UI_Notifications",
     "Win32_Foundation",
+    "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Security",
     "Win32_Security_Authorization",
@@ -40,7 +39,7 @@ windows = { version = "0.62", features = [
     "Win32_System_Memory",
     "Win32_System_Ole",
     "Win32_System_Registry",
-    "Win32_System_WinRT",
+    "Win32_UI_HiDpi",
     "Win32_UI_Shell",
     "Win32_System_IO",
     "Win32_System_JobObjects",

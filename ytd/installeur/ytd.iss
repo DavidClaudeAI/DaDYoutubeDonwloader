@@ -56,7 +56,8 @@ Name: "{userprograms}\YouTube Downloader"; Filename: "{app}\ytd.exe"; IconFilena
 
 [Registry]
 Root: HKCU; Subkey: "Software\Google\Chrome\NativeMessagingHosts\{#Hote}"; ValueType: string; ValueName: ""; ValueData: "{app}\{#Hote}.json"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\AppUserModelId\YTD.YouTubeDownloader"; ValueType: string; ValueName: "DisplayName"; ValueData: "YouTube Downloader"; Flags: uninsdeletekey
+; Les notifications Windows sont remplacées par les toasts de YTD (banc du 28/12) : l'identité déclarée avant est effacée.
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\YTD.YouTubeDownloader"; ValueType: none; Flags: deletekey dontcreatekey
 ; Démarrage avec Windows : écrit par le logiciel selon son réglage (activé par défaut) ; l'installeur ne fait que le
 ; retirer à la désinstallation (une mise à jour ne le réactive jamais si David l'a coupé).
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "YouTube Downloader"; Flags: uninsdeletevalue dontcreatekey

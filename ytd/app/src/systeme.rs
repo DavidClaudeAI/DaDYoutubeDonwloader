@@ -24,7 +24,13 @@ use windows::Win32::System::Threading::{
     CreateMutexW, GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
     PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
-use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindow};
+use windows::Win32::Foundation::RECT;
+use windows::Win32::Graphics::Dwm::{DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute};
+use windows::Win32::UI::HiDpi::GetDpiForSystem;
+use windows::Win32::UI::WindowsAndMessaging::{
+    AllowSetForegroundWindow, GWL_EXSTYLE, GetWindowLongPtrW, IsIconic, SPI_GETWORKAREA, SW_RESTORE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    SetForegroundWindow, SetWindowLongPtrW, ShowWindow, SystemParametersInfoW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+};
 use windows::core::{HSTRING, PWSTR};
 
 /// Le SID de l'utilisateur courant, en texte (`S-1-5-21-…`).
@@ -218,6 +224,38 @@ pub fn amener_devant(hwnd: isize) {
             let _ = ShowWindow(h, SW_RESTORE);
         }
         let _ = SetForegroundWindow(h);
+    }
+}
+
+/// Bords droit et bas (pixels physiques) de la zone de travail de l'écran principal, sans la barre des tâches.
+pub fn zone_de_travail() -> Option<(i32, i32)> {
+    let mut r = RECT::default();
+    unsafe {
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, Some((&raw mut r).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)).ok()?;
+    }
+    Some((r.right, r.bottom))
+}
+
+/// L'échelle d'affichage de Windows (1,0 à 100 %, 1,5 à 150 %).
+pub fn echelle() -> f32 {
+    let dpi = unsafe { GetDpiForSystem() };
+    if dpi == 0 { 1.0 } else { dpi as f32 / 96.0 }
+}
+
+/// Fenêtre de toast : un clic ne lui donne jamais la main (on continue de taper ailleurs), elle n'apparaît ni dans la
+/// barre des tâches ni dans Alt+Tab, et Windows 11 arrondit ses coins.
+pub fn preparer_toast(hwnd: isize) {
+    unsafe {
+        let h = HWND(hwnd as *mut core::ffi::c_void);
+        let style = GetWindowLongPtrW(h, GWL_EXSTYLE);
+        SetWindowLongPtrW(h, GWL_EXSTYLE, style | WS_EX_NOACTIVATE.0 as isize | WS_EX_TOOLWINDOW.0 as isize);
+        let coins = DWMWCP_ROUND;
+        let _ = DwmSetWindowAttribute(
+            h,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            (&raw const coins).cast(),
+            size_of_val(&coins) as u32,
+        );
     }
 }
 

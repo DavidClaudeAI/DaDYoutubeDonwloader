@@ -32,11 +32,11 @@ const ESSAIS_SECOURS_PAR_HEURE: usize = 3;
 /// Un projet injoignable n'est revérifié qu'une fois par minute (revue n° 2 : pas de boucle de requêtes).
 const ATTENTE_REPRISE: u64 = 60;
 
-/// Ce que le moteur signale à la fenêtre (notifications, lot 5).
+/// Ce que le moteur signale à la fenêtre (toasts ; `projet_id` : où mène un clic).
 #[derive(Debug, Clone)]
 pub enum Evenement {
-    Rangee { titre: String, projet: String },
-    Erreur { titre: String, message: String },
+    Rangee { titre: String, projet_id: String, projet: String },
+    Erreur { titre: String, projet_id: String, message: String },
 }
 
 /// Une tâche en cours pour une vidéo.
@@ -465,7 +465,7 @@ impl Moteur {
         let definitive = matches!(suite, Suite::Definitive | Suite::Retelecharger);
         if self.rapporter(ligne.cle, ligne.execution, |m| m.echec(ligne.cle, message, suite)).is_ok() && definitive {
             let titre = ligne.infos.as_ref().map(|i| i.titre.clone()).unwrap_or_else(|| ligne.video.to_string());
-            (self.sur_evenement)(Evenement::Erreur { titre, message: message.to_string() });
+            (self.sur_evenement)(Evenement::Erreur { titre, projet_id: ctx.projet.id.clone(), message: message.to_string() });
         }
     }
 
@@ -830,7 +830,7 @@ impl Moteur {
             journal::ecrire("moteur", &format!("source non effacée : {}", b.echecs.join(", ")));
         }
         journal::ecrire("moteur", &format!("vidéo {cle} rangée"));
-        (self.sur_evenement)(Evenement::Rangee { titre, projet: ctx.projet.nom.clone() });
+        (self.sur_evenement)(Evenement::Rangee { titre, projet_id: ctx.projet.id.clone(), projet: ctx.projet.nom.clone() });
     }
 }
 

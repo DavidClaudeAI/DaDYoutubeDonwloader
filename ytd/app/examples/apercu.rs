@@ -11,7 +11,7 @@ use slint::{ComponentHandle, Image, ModelRc, PhysicalSize, Rgb8Pixel, VecModel};
 mod ui {
     slint::include_modules!();
 }
-use ui::{FenetreNouveauProjet, FenetrePrincipale, FenetreReglages, FenetreSources, LigneUi, ProjetUi};
+use ui::{FenetreNouveauProjet, FenetrePrincipale, FenetreReglages, FenetreSources, FenetreToast, LigneUi, ProjetUi};
 
 struct Plateforme(Rc<MinimalSoftwareWindow>);
 impl Platform for Plateforme {
@@ -67,6 +67,15 @@ fn main() {
     let fenetre = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(Plateforme(fenetre.clone()))).expect("plateforme");
     match quoi.as_str() {
+        "toast" => {
+            let f = FenetreToast::new().expect("fenêtre");
+            f.set_titre("✓ 3 vidéos rangées dans Vidéo 18".into());
+            f.set_texte("Me at the zoo · FPV freestyle · Review O4 Pro — le test complet".into());
+            f.set_teinte(slint::Color::from_rgb_u8(0x46, 0xa7, 0x58));
+            f.set_restant(0.55);
+            f.show().expect("montrer");
+            return rendre(&fenetre, 340, 66, &sortie);
+        }
         "nouveau" => {
             let f = FenetreNouveauProjet::new().expect("fenêtre");
             f.set_nom("Vidéo 19".into());

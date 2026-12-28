@@ -39,10 +39,6 @@ function annoncer(texte, genre = "ok") {
   setTimeout(() => m.remove(), 5000);
 }
 
-function rang(n) {
-  return n === 1 ? "1ʳᵉ" : `${n}ᵉ`;
-}
-
 async function cliquer(evenement) {
   // Seul un vrai clic de David compte : un script de la page ne peut pas déclencher un ajout (revue n° 1).
   if (!evenement.isTrusted) return;
@@ -62,7 +58,8 @@ async function cliquer(evenement) {
   const projet = r.projetNom ? ` à ${r.projetNom}` : "";
   switch (r.type) {
     case "ajoutee":
-      return annoncer(`Ajoutée${projet} — ${rang(r.position)} dans la file`);
+      // La confirmation est le toast de YouTube Downloader (banc du 28/12) : rien de plus sur la page.
+      return;
     case "deja_presente":
       return annoncer(`Déjà dans le projet${projet}`, "attention");
     case "logiciel_ferme":

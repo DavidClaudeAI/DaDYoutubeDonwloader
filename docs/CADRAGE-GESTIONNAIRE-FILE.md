@@ -44,12 +44,12 @@ aux lettres, et le facteur les livre directement dans le bon dossier.
    (`<dossier des montages>\Vidéo 19`, sans sous-dossier « Sources » imposé depuis le banc du 28/12). Depuis le popup, la vidéo ouverte est ajoutée dans le même geste.
    Pour un autre dossier, « Choisir un autre dossier… » ouvre **seulement** la fenêtre Windows de choix de dossier
    (le popup se ferme) ; le logiciel crée le projet avec le nom tapé, le rend actif, y ajoute la vidéo et le confirme
-   par une notification (banc du 28/12, §6.2).
+   par un toast (banc du 28/12, §6.2).
 2. **Pendant 3 à 5 jours** — sur une vidéo YouTube : le bouton **« Ajouter »** de la page (projet actif), ou le popup
    (choix du projet). Confirmation « 4ᵉ dans la file » ; on passe tout de suite à la vidéo suivante.
 3. **En arrière-plan** — le logiciel télécharge (2 à la fois), prépare pour Resolve (1 à la fois), vérifie le fichier,
-   puis range `Titre de la vidéo.mp4` dans le dossier du projet. Une notification Windows le signale (regroupées si
-   plusieurs vidéos finissent ensemble).
+   puis range `Titre de la vidéo.mp4` dans le dossier du projet. Un **toast de YTD** le signale (regroupés si
+   plusieurs vidéos finissent ensemble ; voir « Toasts » plus bas).
 4. **Si YouTube bloque** — message en clair et « Réessayer » ; le logiciel réessaie avec le compte de secours ; si ses cookies ont expiré, il demande de le reconnecter (une
    minute).
 5. **Pendant un export Resolve** — « Tout mettre en pause » (menu de l'icône) libère le réseau et la carte graphique.
@@ -143,7 +143,7 @@ Limites du native messaging : 1 Mo du logiciel vers le navigateur, 64 Mio dans l
 | `etat {videoId?}` | `etat {protocole, projets[{id, nom, termine, en_cours, erreurs}], actif, cookies_recus_a?, video?: {projetId, etat, date}}` — `etat` **ne lance jamais** le logiciel |
 | `ajouter {videoId, projetId, forcer?}` | `ajoutee {position}` · `deja_presente {etat, date}` · `erreur {code}` |
 | `creer_projet {nom, videoId?}` | `projet_cree {projetId, dossier, video_ajoutee?}` · `erreur {code: nom_vide \| nom_pris \| dossier_impossible}` |
-| `creer_projet_autre_dossier {nom, videoId?}` | `ok` (nom vérifié tout de suite, sinon erreur `nom_vide` / `nom_pris`) — le logiciel ouvre seulement la fenêtre Windows de choix de dossier, puis crée le projet, le rend actif, ajoute la vidéo et le confirme par une notification (banc du 28/12) |
+| `creer_projet_autre_dossier {nom, videoId?}` | `ok` (nom vérifié tout de suite, sinon erreur `nom_vide` / `nom_pris`) — le logiciel ouvre seulement la fenêtre Windows de choix de dossier, puis crée le projet, le rend actif, ajoute la vidéo et le confirme par un toast (banc du 28/12) |
 | `choisir_actif {projetId}` | `ok` — **le projet actif est global** (le même partout) ; choisir un projet dans le popup le rend actif |
 | `ouvrir` | `ok` |
 | `lancer` | (traité par le relais) `demarrage_en_cours` puis la réponse de `etat`, ou `logiciel_injoignable` après 10 s |
@@ -162,8 +162,17 @@ Réponses **fabriquées par le relais** : `logiciel_ferme` (rien n'écoute sur l
 - Idempotence par **type + `id`** ; `ouvrir` et `creer_projet_autre_dossier` ne sont jamais gardés. Pour ces deux demandes, le relais (lancé par Brave,
   au premier plan) cède au logiciel le droit de passer devant (`AllowSetForegroundWindow`) ; « Ouvrir » ramène la
   fenêtre devant même si elle était déjà ouverte derrière Brave ou réduite (banc du 28/12).
-- Chaque vidéo ajoutée depuis l'extension donne une notification « ＋ Ajoutée à <projet> · 2ᵉ dans la file » (plusieurs
-  en 5 s → une seule ; case « Notifications » des réglages).
+- Chaque vidéo ajoutée depuis l'extension donne un toast « ＋ Ajoutée à <projet> · 2ᵉ dans la file » ; la page YouTube
+  n'affiche plus de confirmation (seulement « déjà dans le projet » et les erreurs où YTD ne peut rien montrer).
+- **Toasts (banc du 28/12, maquette planche 4)** : toutes les notifications sont de petites fenêtres de YTD, en bas à
+  droite de l'écran principal au-dessus de l'horloge, le plus récent en bas, 3 au plus. Ajoutée, rangée, erreur, projet
+  créé ou non créé. 6 s (erreur : 10 s), arrêtées sous la souris, fine barre du temps restant. **Un clic ouvre YTD
+  devant Brave sur le projet** (onglet « Rangés » pour une vidéo rangée, « Erreurs » pour une erreur) ; × ferme sans
+  rien ouvrir. Un toast du même genre encore affiché est complété (« 3 vidéos rangées ») et repart pour sa durée. Ils
+  ne prennent jamais la main, même par-dessus une application en plein écran (fenêtre créée sans activation,
+  `WS_EX_NOACTIVATE`, hors barre des tâches et Alt+Tab, coins arrondis de Windows 11). Case « Notifications » des
+  réglages : les coupe tous. Les notifications Windows ne sont plus utilisées (l'installeur efface l'identité
+  `AppUserModelId` déclarée avant).
 - Dans la fenêtre, **regarder un projet ne le rend pas actif** (bouton « Rendre actif ») ; dans le popup, choisir un
   projet le rend actif — **à confirmer par David**. « Annuler » n'est plus proposé dans la fenêtre : « Retirer du
   projet » (avec confirmation) arrête et efface le travail en cours, ou sort une vidéo rangée de la liste sans toucher
@@ -372,7 +381,8 @@ cookies DPAPI), extension `extension`, tableau Slint `tableau`, scripts `install
   rechiffrés (rotation).
 - **L4** : le bouton « Fermer la fenêtre privée » de l'essai n'a pas donné de retour certain (David n'est pas sûr
   qu'elle se soit fermée ; l'erreur était masquée) : la vraie extension journalise l'erreur et la montre.
-- **L5/L6** : notifications par identité `AppUserModelId` déclarée par l'installeur.
+- **L5/L6** : notifications par identité `AppUserModelId` déclarée par l'installeur — **remplacées le 28/12 par les
+  toasts de YTD** (David : « on contrôle 100 % », cliquables).
 
 ## 9. Risques et limites
 

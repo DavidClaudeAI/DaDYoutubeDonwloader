@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
@@ -16,6 +16,7 @@ use ytd_coeur::{Etape, Ligne, Memoire, VideoId};
 
 use crate::moteur::{Evenement, Moteur};
 use crate::service::{Service, maintenant};
+use crate::toasts::{self, Annonce, Cible, PILE_MAX, Rendu, Teinte};
 use crate::zone::{Demande, Zone};
 use crate::{bureau, config, journal, secours};
 
@@ -25,7 +26,7 @@ use crate::{bureau, config, journal, secours};
 mod ui {
     slint::include_modules!();
 }
-use ui::{FenetreNouveauProjet, FenetrePrincipale, FenetreReglages, FenetreSources, LigneUi, ProjetUi};
+use ui::{FenetreNouveauProjet, FenetrePrincipale, FenetreReglages, FenetreSources, FenetreToast, LigneUi, ProjetUi};
 
 struct Appli {
     service: Arc<Service>,
@@ -48,6 +49,9 @@ struct Appli {
     message: RefCell<Option<(String, Instant)>>,
     dossier_sources: RefCell<String>,
     minuteur: Timer,
+    toasts: RefCell<Vec<ToastActif>>,
+    minuteur_toasts: Timer,
+    prochain_toast: Cell<u64>,
 }
 
 thread_local! {
@@ -135,7 +139,11 @@ fn ligne_ui(m: &Memoire, l: &Ligne, vignette: Image) -> LigneUi {
 
 /// Crée les fenêtres et l'icône, puis fait tourner la boucle jusqu'à « Quitter ».
 pub fn lancer(service: Arc<Service>, moteur: Arc<Moteur>, au_demarrage: bool) -> Result<(), slint::PlatformError> {
-    slint::BackendSelector::new().backend_name("winit".into()).renderer_name("software".into()).select()?;
+    slint::BackendSelector::new()
+        .backend_name("winit".into())
+        .renderer_name("software".into())
+        .with_winit_window_attributes_hook(attributs_fenetre)
+        .select()?;
     let a = Rc::new(Appli {
         service,
         moteur,
@@ -157,6 +165,9 @@ pub fn lancer(service: Arc<Service>, moteur: Arc<Moteur>, au_demarrage: bool) ->
         message: RefCell::new(None),
         dossier_sources: RefCell::new(String::new()),
         minuteur: Timer::default(),
+        toasts: RefCell::new(Vec::new()),
+        minuteur_toasts: Timer::default(),
+        prochain_toast: Cell::new(0),
     });
     a.principale.set_lignes(ModelRc::from(a.lignes.clone()));
     a.principale.set_projets(ModelRc::from(a.projets.clone()));
@@ -190,7 +201,7 @@ pub fn montrer_principale() {
 }
 
 /// « Autre dossier… » depuis le popup (banc du 28/12) : seule la fenêtre Windows de choix de dossier s'ouvre. Le projet
-/// est créé avec le nom tapé dans le popup (déjà vérifié), rendu actif, la vidéo y est ajoutée, et une notification le
+/// est créé avec le nom tapé dans le popup (déjà vérifié), rendu actif, la vidéo y est ajoutée, et un toast le
 /// confirme : le popup s'est fermé dès que la fenêtre de choix est passée devant. Une seule fenêtre de choix à la fois.
 pub fn creer_projet_autre_dossier(service: Arc<Service>, moteur: Arc<Moteur>, nom: String, video: Option<VideoId>) {
     static OUVERTE: AtomicBool = AtomicBool::new(false);
@@ -218,27 +229,18 @@ pub fn creer_projet_autre_dossier(service: Arc<Service>, moteur: Arc<Moteur>, no
         match r {
             Ok((id, position)) => {
                 moteur.reveiller();
+                let nom = service.lire(|m| m.projet(&id).map(|p| p.nom.clone())).unwrap_or(nom);
+                annoncer(&service, Annonce::ProjetCree { projet_id: id.clone(), nom, dossier, position });
                 let _ = slint::invoke_from_event_loop(move || {
                     avec(|a| {
                         *a.choisi.borrow_mut() = Some(id);
                         rafraichir(a);
                     });
                 });
-                let (titre, texte) = texte_projet_cree(&nom, &dossier, position);
-                bureau::notifier(&titre, &texte);
             }
-            Err(e) => bureau::notifier(&format!("⚠ Projet « {nom} » non créé"), &e.to_string()),
+            Err(e) => annoncer(&service, Annonce::ProjetNonCree { nom, raison: e.to_string() }),
         }
     });
-}
-
-/// La notification d'un projet créé depuis le popup : (titre, texte).
-fn texte_projet_cree(nom: &str, dossier: &str, position: Option<usize>) -> (String, String) {
-    let texte = match position {
-        Some(p) => format!("Vidéo ajoutée, {} dans la file. Rangée dans {dossier}", rang(p)),
-        None => format!("Ses vidéos iront dans {dossier}"),
-    };
-    (format!("＋ Projet « {nom} » créé"), texte)
 }
 
 /// Amène une fenêtre devant Brave (restaurée si elle était réduite).
@@ -816,78 +818,192 @@ fn rafraichir(a: &Rc<Appli>) {
     }
 }
 
-// ─── Notifications (regroupées : plusieurs vidéos dans les mêmes 5 s → une seule) ───
+// ─── Toasts (maquette, planche 4 ; remplacent les notifications Windows, banc du 28/12) ───
 
-/// Ce qu'une notification regroupe : le titre (ou le rang dans la file) et le projet.
-type Attente = Mutex<Vec<(String, String)>>;
+/// Un toast affiché.
+struct ToastActif {
+    numero: u64,
+    fenetre: FenetreToast,
+    annonces: Vec<Annonce>,
+    cible: Cible,
+    duree: Duration,
+    restant: Duration,
+}
 
-/// Ajoute un élément à son groupe ; le premier lance l'envoi, 5 s plus tard, de tout ce qui s'est accumulé.
-fn regrouper(attente: &'static Attente, element: (String, String), envoyer: fn(&[(String, String)])) {
-    let premier = {
-        let mut v = attente.lock().unwrap_or_else(|p| p.into_inner());
-        v.push(element);
-        v.len() == 1
-    };
-    if premier {
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_secs(5));
-            let lot = std::mem::take(&mut *attente.lock().unwrap_or_else(|p| p.into_inner()));
-            if !lot.is_empty() {
-                envoyer(&lot);
-            }
-        });
+thread_local! {
+    /// Vrai le temps de créer une fenêtre de toast : toutes les fenêtres passent par le même crochet de création
+    /// (posé dans `lancer`), qui reconnaît ainsi celle-ci et la crée sans prendre la main ni bouton de barre des tâches.
+    static CREATION_TOAST: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Ce que le crochet de création change pour une fenêtre de toast.
+fn attributs_fenetre(a: slint::winit_030::winit::window::WindowAttributes) -> slint::winit_030::winit::window::WindowAttributes {
+    use slint::winit_030::winit::platform::windows::WindowAttributesExtWindows;
+    use slint::winit_030::winit::window::WindowLevel;
+    if CREATION_TOAST.with(Cell::get) {
+        a.with_active(false).with_skip_taskbar(true).with_decorations(false).with_resizable(false).with_window_level(WindowLevel::AlwaysOnTop)
+    } else {
+        a
     }
 }
 
-/// Le texte d'une notification « ajoutée » : (titre, texte).
-fn texte_ajout(lot: &[(String, String)]) -> (String, String) {
-    match lot {
-        [(rang, projet)] => (format!("＋ Ajoutée à {projet}"), format!("{rang} dans la file")),
-        plusieurs => {
-            let projet = &plusieurs[0].1;
-            let titre = if plusieurs.iter().all(|(_, p)| p == projet) {
-                format!("＋ {} vidéos ajoutées à {projet}", plusieurs.len())
-            } else {
-                format!("＋ {} vidéos ajoutées", plusieurs.len())
-            };
-            (titre, "Elles sont dans la file.".into())
-        }
-    }
-}
-
-/// Une vidéo arrivée de l'extension : la notification confirme qu'elle est bien dans la file (banc du 28/12).
-pub fn annoncer_ajout(service: &Service, projet: String, position: usize) {
-    static ATTENTE: Attente = Mutex::new(Vec::new());
+/// Annonce quelque chose par un toast, depuis n'importe quel fil. La case « Notifications » des réglages les coupe tous.
+pub fn annoncer(service: &Service, annonce: Annonce) {
     if !service.lire(|m| m.reglages.notifications) {
         return;
     }
-    regrouper(&ATTENTE, (rang(position), projet), |lot| {
-        let (titre, texte) = texte_ajout(lot);
-        bureau::notifier(&titre, &texte);
+    let _ = slint::invoke_from_event_loop(move || {
+        avec(|a| afficher_toast(a, annonce));
     });
 }
 
 /// Reçoit les événements du moteur, depuis n'importe quel fil.
 pub fn recevoir_evenement(service: &Service, e: Evenement) {
-    static ATTENTE: Attente = Mutex::new(Vec::new());
-    match e {
-        Evenement::Rangee { titre, projet } => {
-            if service.lire(|m| m.reglages.notifications) {
-                regrouper(&ATTENTE, (titre, projet), |lot| match lot {
-                    [(titre, projet)] => bureau::notifier(&format!("✓ Rangée dans {projet}"), titre),
-                    plusieurs => bureau::notifier(
-                        &format!("✓ {} vidéos rangées", plusieurs.len()),
-                        &plusieurs.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>().join(" · "),
-                    ),
-                });
-            }
+    let annonce = match e {
+        Evenement::Rangee { titre, projet_id, projet } => Annonce::Rangee { projet_id, projet, titre },
+        Evenement::Erreur { titre, projet_id, message } => Annonce::Erreur { projet_id, titre, message },
+    };
+    annoncer(service, annonce);
+}
+
+fn remplir_toast(f: &FenetreToast, r: &Rendu) {
+    f.set_titre(r.titre.as_str().into());
+    f.set_texte(r.texte.as_str().into());
+    f.set_teinte(match r.teinte {
+        Teinte::Ajout => slint::Color::from_rgb_u8(0x2b, 0xa3, 0xa0),
+        Teinte::Rangee => slint::Color::from_rgb_u8(0x46, 0xa7, 0x58),
+        Teinte::Erreur => slint::Color::from_rgb_u8(0xe5, 0x48, 0x4d),
+    });
+    f.set_restant(1.0);
+}
+
+fn afficher_toast(a: &Rc<Appli>, annonce: Annonce) {
+    // Même genre qu'un toast affiché (« ajoutée », « rangée ») : il le rejoint et repart pour toute sa durée.
+    if let Some(genre) = toasts::regroupement(&annonce) {
+        let mut liste = a.toasts.borrow_mut();
+        if let Some(t) = liste.iter_mut().rev().find(|t| t.annonces.last().and_then(toasts::regroupement) == Some(genre)) {
+            t.annonces.push(annonce);
+            let r = toasts::rendu(&t.annonces);
+            remplir_toast(&t.fenetre, &r);
+            (t.cible, t.duree, t.restant) = (r.cible, r.duree, r.duree);
+            return;
         }
-        Evenement::Erreur { titre, message } => {
-            if service.lire(|m| m.reglages.notifications) {
-                bureau::notifier(&format!("⚠ {titre}"), &message);
+    }
+    let r = toasts::rendu(std::slice::from_ref(&annonce));
+    CREATION_TOAST.with(|c| c.set(true));
+    let fenetre = FenetreToast::new();
+    CREATION_TOAST.with(|c| c.set(false));
+    let fenetre = match fenetre {
+        Ok(f) => f,
+        Err(e) => {
+            journal::ecrire("logiciel", &format!("toast impossible ({e})"));
+            return;
+        }
+    };
+    remplir_toast(&fenetre, &r);
+    let numero = a.prochain_toast.get();
+    a.prochain_toast.set(numero + 1);
+    fenetre.on_ouvrir(move || {
+        avec(|a| {
+            if let Some(cible) = retirer_toast(a, numero) {
+                ouvrir_cible(a, &cible);
+            }
+        });
+    });
+    fenetre.on_fermer(move || {
+        avec(|a| retirer_toast(a, numero));
+    });
+    let trop = {
+        let mut liste = a.toasts.borrow_mut();
+        liste.push(ToastActif { numero, fenetre, annonces: vec![annonce], cible: r.cible, duree: r.duree, restant: r.duree });
+        (liste.len() > PILE_MAX).then(|| liste.remove(0))
+    };
+    if let Some(ancien) = trop {
+        effacer(ancien);
+    }
+    placer_toasts(a);
+    if !a.minuteur_toasts.running() {
+        a.minuteur_toasts.start(TimerMode::Repeated, Duration::from_millis(100), || {
+            avec(faire_passer_le_temps);
+        });
+    }
+}
+
+/// Le temps passe pour chaque toast, sauf celui que la souris survole ; ceux arrivés au bout s'effacent.
+fn faire_passer_le_temps(a: &Rc<Appli>) {
+    let pas = Duration::from_millis(100);
+    let finis: Vec<u64> = a
+        .toasts
+        .borrow_mut()
+        .iter_mut()
+        .filter_map(|t| {
+            if !t.fenetre.get_survol() {
+                t.restant = t.restant.saturating_sub(pas);
+            }
+            t.fenetre.set_restant(t.restant.as_secs_f32() / t.duree.as_secs_f32().max(0.1));
+            t.restant.is_zero().then_some(t.numero)
+        })
+        .collect();
+    for n in finis {
+        retirer_toast(a, n);
+    }
+    if a.toasts.borrow().is_empty() {
+        a.minuteur_toasts.stop();
+    }
+}
+
+/// Retire un toast (clic, croix, temps écoulé) et resserre la pile ; rend où son clic mène.
+fn retirer_toast(a: &Rc<Appli>, numero: u64) -> Option<Cible> {
+    let t = {
+        let mut liste = a.toasts.borrow_mut();
+        let i = liste.iter().position(|t| t.numero == numero)?;
+        liste.remove(i)
+    };
+    let cible = t.cible.clone();
+    effacer(t);
+    placer_toasts(a);
+    Some(cible)
+}
+
+/// Cache la fenêtre tout de suite ; elle est détruite juste après, hors de l'événement en cours (on peut être dans son
+/// propre clic).
+fn effacer(t: ToastActif) {
+    let _ = t.fenetre.hide();
+    Timer::single_shot(Duration::ZERO, move || drop(t));
+}
+
+/// Place les toasts en bas à droite de l'écran principal, le plus récent en bas, et montre ceux qui ne le sont pas encore
+/// (sans prendre la main : crochet de création + style posé ensuite).
+fn placer_toasts(a: &Rc<Appli>) {
+    let Some((droite, bas)) = crate::systeme::zone_de_travail() else { return };
+    let echelle = crate::systeme::echelle();
+    for (rang_bas, t) in a.toasts.borrow().iter().rev().enumerate() {
+        let (x, y) = toasts::position(droite, bas, echelle, rang_bas);
+        let w = t.fenetre.window();
+        w.set_position(slint::PhysicalPosition::new(x, y));
+        if !w.is_visible() {
+            let _ = t.fenetre.show();
+            w.set_position(slint::PhysicalPosition::new(x, y));
+            use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            if let Ok(h) = w.window_handle().window_handle()
+                && let RawWindowHandle::Win32(h) = h.as_raw()
+            {
+                crate::systeme::preparer_toast(h.hwnd.get());
             }
         }
     }
+}
+
+/// Un clic sur un toast : YTD devant Brave, sur le bon projet et le bon onglet.
+fn ouvrir_cible(a: &Rc<Appli>, c: &Cible) {
+    if let Some(id) = &c.projet_id {
+        *a.choisi.borrow_mut() = Some(id.clone());
+        a.onglet.set(c.onglet);
+        a.principale.set_onglet(c.onglet);
+    }
+    let _ = a.principale.show();
+    amener_devant(a.principale.window());
+    rafraichir(a);
 }
 
 #[cfg(test)]
@@ -903,24 +1019,5 @@ mod tests {
         assert_eq!(taille(Some(412_000_000)), "412 Mo");
         assert_eq!(rang(1), "1ʳᵉ");
         assert_eq!(rang(4), "4ᵉ");
-    }
-
-    #[test]
-    fn notification_ajout() {
-        let un = [("2ᵉ".to_string(), "Vidéo 19".to_string())];
-        assert_eq!(texte_ajout(&un), ("＋ Ajoutée à Vidéo 19".into(), "2ᵉ dans la file".into()));
-        let meme = [("1ʳᵉ".to_string(), "P".to_string()), ("2ᵉ".to_string(), "P".to_string())];
-        assert_eq!(texte_ajout(&meme).0, "＋ 2 vidéos ajoutées à P");
-        let deux = [("1ʳᵉ".to_string(), "P".to_string()), ("1ʳᵉ".to_string(), "Q".to_string())];
-        assert_eq!(texte_ajout(&deux).0, "＋ 2 vidéos ajoutées");
-    }
-
-    #[test]
-    fn notification_projet_cree() {
-        assert_eq!(
-            texte_projet_cree("Vidéo 20", r"E:\Montages\V20", Some(1)),
-            ("＋ Projet « Vidéo 20 » créé".into(), r"Vidéo ajoutée, 1ʳᵉ dans la file. Rangée dans E:\Montages\V20".into())
-        );
-        assert_eq!(texte_projet_cree("P", r"E:\P", None).1, r"Ses vidéos iront dans E:\P");
     }
 }

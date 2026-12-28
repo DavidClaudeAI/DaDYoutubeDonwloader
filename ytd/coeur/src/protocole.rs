@@ -184,9 +184,9 @@ pub enum Effet {
     CookiesSecours(Vec<Cookie>),
     /// La file a changé : démarrer ce qui peut l'être.
     FileChangee,
-    /// Une vidéo vient d'entrer dans la file (notification « ajoutée », banc du 28/12). `projet` est le nom du projet,
-    /// `position` son rang dans la file d'attente.
-    VideoAjoutee { projet: String, position: usize },
+    /// Une vidéo vient d'entrer dans la file (toast « ajoutée », banc du 28/12) : le projet (identifiant et nom) et son
+    /// rang dans la file d'attente.
+    VideoAjoutee { projet_id: String, projet: String, position: usize },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -269,7 +269,7 @@ pub fn traiter(
         Demande::Ajouter { video, projet, forcer } => match m.ajouter(video.clone(), projet, *forcer, maintenant) {
             Ok(Ajout::Ajoutee { position, .. }) => {
                 effets.push(Effet::FileChangee);
-                effets.push(Effet::VideoAjoutee { projet: nom_projet(m, projet), position });
+                effets.push(Effet::VideoAjoutee { projet_id: projet.clone(), projet: nom_projet(m, projet), position });
                 reponse(Some(&id), "ajoutee", json!({"position": position, "projetId": projet}))
             }
             Ok(Ajout::DejaPresente { etape, date }) => {
@@ -290,7 +290,7 @@ pub fn traiter(
                 let ajoutee = position.is_some();
                 if let Some(position) = position {
                     effets.push(Effet::FileChangee);
-                    effets.push(Effet::VideoAjoutee { projet: nom_projet(m, &projet), position });
+                    effets.push(Effet::VideoAjoutee { projet_id: projet.clone(), projet: nom_projet(m, &projet), position });
                 }
                 reponse(Some(&id), "projet_cree", json!({"projetId": projet, "dossier": dossier, "video_ajoutee": ajoutee}))
             }
@@ -430,7 +430,7 @@ mod tests {
         m.creer_projet("P", None, 0, |_| Ok(())).expect("p");
         let t = envoyer(&mut m, json!({"v":1,"id":"a","type":"ajouter","videoId":"dQw4w9WgXcQ","projetId":"p1"}));
         assert_eq!((t.reponse["type"].as_str(), t.reponse["position"].as_u64()), (Some("ajoutee"), Some(1)));
-        assert_eq!(t.effets, vec![Effet::FileChangee, Effet::VideoAjoutee { projet: "P".into(), position: 1 }]);
+        assert_eq!(t.effets, vec![Effet::FileChangee, Effet::VideoAjoutee { projet_id: "p1".into(), projet: "P".into(), position: 1 }]);
         let t = envoyer(&mut m, json!({"v":1,"id":"b","type":"ajouter","videoId":"dQw4w9WgXcQ","projetId":"p1"}));
         assert_eq!(t.reponse["type"], "deja_presente");
         assert!(t.effets.is_empty(), "une vidéo déjà présente n'est pas annoncée comme ajoutée");
@@ -446,7 +446,7 @@ mod tests {
         assert_eq!(t.reponse["type"], "projet_cree");
         assert_eq!(t.reponse["dossier"], r"D:\Montages\Vidéo 19");
         assert_eq!(t.reponse["video_ajoutee"], true);
-        assert_eq!(t.effets, vec![Effet::FileChangee, Effet::VideoAjoutee { projet: "Vidéo 19".into(), position: 1 }]);
+        assert_eq!(t.effets, vec![Effet::FileChangee, Effet::VideoAjoutee { projet_id: "p1".into(), projet: "Vidéo 19".into(), position: 1 }]);
         assert_eq!(m.actif.as_deref(), Some("p1"));
         let t = envoyer(&mut m, json!({"v":1,"id":"b","type":"creer_projet","nom":"vidéo 19"}));
         assert_eq!(code(&t), Some("nom_pris"));
