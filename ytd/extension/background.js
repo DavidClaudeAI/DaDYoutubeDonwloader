@@ -138,8 +138,11 @@ async function ouvrirConnexionSecours() {
 }
 
 async function envoyerCookiesSecours() {
+  // Seulement le magasin de LA fenêtre privée ouverte par l'extension, jamais un autre.
+  if (fenetreSecours === null) return { type: "erreur", code: "fenetre_privee_absente" };
+  const onglets = (await chrome.tabs.query({ windowId: fenetreSecours })).map((t) => t.id);
   const magasins = await chrome.cookies.getAllCookieStores();
-  const prive = magasins.find((m) => m.id !== "0");
+  const prive = magasins.find((m) => m.id !== "0" && m.tabIds.some((t) => onglets.includes(t)));
   if (!prive) return { type: "erreur", code: "fenetre_privee_absente" };
   const liste = (await chrome.cookies.getAll({ domain: "youtube.com", storeId: prive.id }))
     .map((c) => Object.fromEntries(CHAMPS_COOKIE.filter((k) => k in c).map((k) => [k, c[k]])));
@@ -167,8 +170,20 @@ async function fermerConnexionSecours() {
 // ─── Messages du popup et de la page ───
 
 const VIDEO = /^[A-Za-z0-9_-]{11}$/;
+// La page YouTube (script de contenu) n'a droit qu'à ceci ; tout le reste est réservé au popup.
+const COMMANDES_PAGE = new Set(["liaison", "etat", "ajouter_actif"]);
 
-chrome.runtime.onMessage.addListener((req, _expediteur, repondre) => {
+function autorise(expediteur, cmd) {
+  if (expediteur.id !== chrome.runtime.id) return false;
+  const depuisPopup = !expediteur.tab && (expediteur.url || "").startsWith(chrome.runtime.getURL("popup.html"));
+  return depuisPopup || (expediteur.tab && COMMANDES_PAGE.has(cmd));
+}
+
+chrome.runtime.onMessage.addListener((req, expediteur, repondre) => {
+  if (!req || typeof req.cmd !== "string" || !autorise(expediteur, req.cmd)) {
+    repondre({ type: "erreur", code: "commande_refusee" });
+    return false;
+  }
   (async () => {
     const video = typeof req.videoId === "string" && VIDEO.test(req.videoId) ? req.videoId : undefined;
     switch (req.cmd) {
