@@ -40,9 +40,12 @@ fn main() {
         // Aucune copie en clair des cookies ne survit à un arrêt brutal — seulement dans le logiciel principal : une
         // panique du relais ne doit pas effacer la copie d'un essai en cours (revue n° 2).
         if LOGICIEL.load(std::sync::atomic::Ordering::SeqCst) {
+            // Plus aucune copie des cookies ne peut naître pendant que le message est affiché ; balayage avant et après.
+            secours::interdire_copies();
             secours::balayer_copies();
             // Jamais un arrêt muet : David le sait tout de suite (passe finale).
             alerter("YouTube Downloader s'est arrêté à cause d'une erreur imprévue. Relance-le : la file reprendra où elle en était (détail dans le journal).");
+            secours::balayer_copies();
         }
         std::process::exit(101);
     }));

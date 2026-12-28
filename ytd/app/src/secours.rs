@@ -123,9 +123,19 @@ pub fn balayer_copies() {
     }
 }
 
+/// Arrêt en cours (panique) : plus aucune copie n'est créée.
+static ARRET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn interdire_copies() {
+    ARRET.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
 /// Écrit la copie d'essai, créée de façon exclusive (un fichier ou un lien déjà posé n'est jamais suivi).
 pub fn copie_pour_essai(prefixe: &str) -> Option<CopieEssai> {
     use std::io::Write;
+    if ARRET.load(std::sync::atomic::Ordering::SeqCst) {
+        return None;
+    }
     let texte = lire()?;
     let d = dossier_copies();
     fs::create_dir_all(&d).ok()?;
