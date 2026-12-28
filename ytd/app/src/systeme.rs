@@ -1,0 +1,202 @@
+//! Ce qui touche Windows directement : identité de l'utilisateur (SID), verrou d'instance, tube nommé protégé,
+//! chemin d'un processus, heure locale.
+
+use std::fs::File;
+use std::io;
+use std::os::windows::io::{AsRawHandle, FromRawHandle};
+use std::path::PathBuf;
+
+use windows::Win32::Foundation::{
+    CloseHandle, ERROR_ALREADY_EXISTS, ERROR_PIPE_CONNECTED, GetLastError, HANDLE, HLOCAL, LocalFree,
+};
+use windows::Win32::Security::Authorization::{
+    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+};
+use windows::Win32::Security::{
+    GetTokenInformation, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser,
+};
+use windows::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAGS_AND_ATTRIBUTES, PIPE_ACCESS_DUPLEX};
+use windows::Win32::System::Pipes::{
+    ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeServerProcessId, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS,
+    PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
+};
+use windows::Win32::System::Threading::{
+    CreateMutexW, GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+};
+use windows::core::{HSTRING, PWSTR};
+
+/// Le SID de l'utilisateur courant, en texte (`S-1-5-21-…`).
+pub fn sid_utilisateur() -> io::Result<String> {
+    unsafe {
+        let mut jeton = HANDLE::default();
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut jeton).map_err(io::Error::other)?;
+        let mut taille = 0u32;
+        let _ = GetTokenInformation(jeton, TokenUser, None, 0, &mut taille);
+        let mut tampon = vec![0u8; taille as usize];
+        let r = GetTokenInformation(jeton, TokenUser, Some(tampon.as_mut_ptr().cast()), taille, &mut taille);
+        let _ = CloseHandle(jeton);
+        r.map_err(io::Error::other)?;
+        let user = &*(tampon.as_ptr() as *const TOKEN_USER);
+        let mut texte = PWSTR::null();
+        ConvertSidToStringSidW(user.User.Sid, &mut texte).map_err(io::Error::other)?;
+        let s = texte.to_string().map_err(io::Error::other);
+        let _ = LocalFree(Some(HLOCAL(texte.0.cast())));
+        s
+    }
+}
+
+/// Le verrou d'instance unique. Tant qu'il vit, aucun autre logiciel principal ne démarre.
+#[derive(Debug)]
+pub struct Verrou(HANDLE);
+
+// Le handle n'est utilisé que pour être fermé à la fin.
+unsafe impl Send for Verrou {}
+
+impl Drop for Verrou {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = CloseHandle(self.0);
+        }
+    }
+}
+
+/// Prend le verrou nommé. `None` si une autre instance le tient déjà.
+pub fn prendre_verrou(nom: &str) -> io::Result<Option<Verrou>> {
+    unsafe {
+        let h = CreateMutexW(None, true, &HSTRING::from(nom)).map_err(io::Error::other)?;
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            let _ = CloseHandle(h);
+            return Ok(None);
+        }
+        Ok(Some(Verrou(h)))
+    }
+}
+
+/// Descripteur de sécurité : accès complet pour ce SID seulement, rien pour les autres (Everyone et le compte anonyme
+/// ont la lecture par défaut sur un tube nommé, documenté par Microsoft). `P` : ACL protégée, sans héritage.
+pub fn sddl_utilisateur_seul(sid: &str) -> String {
+    format!("D:P(A;;GA;;;{sid})")
+}
+
+/// Crée une instance du tube, protégée. `premiere` : refuse si le tube existe déjà (un autre programme ne peut pas le
+/// créer avant nous et se faire passer pour le logiciel).
+pub fn creer_instance_tube(nom: &str, sid: &str, premiere: bool) -> io::Result<File> {
+    unsafe {
+        let mut sd = PSECURITY_DESCRIPTOR::default();
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            &HSTRING::from(sddl_utilisateur_seul(sid)),
+            SDDL_REVISION_1,
+            &mut sd,
+            None,
+        )
+        .map_err(io::Error::other)?;
+        let sa = SECURITY_ATTRIBUTES {
+            nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: sd.0,
+            bInheritHandle: false.into(),
+        };
+        let mut mode = PIPE_ACCESS_DUPLEX;
+        if premiere {
+            mode |= FILE_FLAG_FIRST_PIPE_INSTANCE;
+        }
+        let h = CreateNamedPipeW(
+            &HSTRING::from(nom),
+            FILE_FLAGS_AND_ATTRIBUTES(mode.0),
+            PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+            PIPE_UNLIMITED_INSTANCES,
+            64 * 1024,
+            64 * 1024,
+            0,
+            Some(&sa),
+        );
+        let erreur = io::Error::last_os_error();
+        let _ = LocalFree(Some(HLOCAL(sd.0)));
+        if h.is_invalid() {
+            return Err(erreur);
+        }
+        Ok(File::from_raw_handle(h.0))
+    }
+}
+
+/// Attend qu'un client se connecte à cette instance du tube.
+pub fn attendre_client(tube: &File) -> io::Result<()> {
+    unsafe {
+        match ConnectNamedPipe(HANDLE(tube.as_raw_handle()), None) {
+            Ok(()) => Ok(()),
+            Err(e) if e.code() == ERROR_PIPE_CONNECTED.to_hresult() => Ok(()),
+            Err(e) => Err(io::Error::other(e)),
+        }
+    }
+}
+
+/// Le chemin complet de l'exécutable qui sert le tube auquel on est connecté.
+pub fn chemin_serveur_du_tube(tube: &File) -> io::Result<PathBuf> {
+    unsafe {
+        let mut pid = 0u32;
+        GetNamedPipeServerProcessId(HANDLE(tube.as_raw_handle()), &mut pid).map_err(io::Error::other)?;
+        chemin_processus(pid)
+    }
+}
+
+pub fn chemin_processus(pid: u32) -> io::Result<PathBuf> {
+    unsafe {
+        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).map_err(io::Error::other)?;
+        let mut tampon = vec![0u16; 32_768];
+        let mut taille = tampon.len() as u32;
+        let r = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(tampon.as_mut_ptr()), &mut taille);
+        let _ = CloseHandle(p);
+        r.map_err(io::Error::other)?;
+        Ok(PathBuf::from(String::from_utf16_lossy(&tampon[..taille as usize])))
+    }
+}
+
+/// Même fichier, sans tenir compte de la casse ni des formes `\\?\`.
+pub fn meme_executable(a: &std::path::Path, b: &std::path::Path) -> bool {
+    let norme = |p: &std::path::Path| {
+        let c = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        c.to_string_lossy().trim_start_matches(r"\\?\").to_lowercase()
+    };
+    norme(a) == norme(b)
+}
+
+/// Heure locale `AAAA-MM-JJ` et `HH:MM:SS`.
+pub fn date_heure_locales() -> (String, String) {
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    (
+        format!("{:04}-{:02}-{:02}", t.wYear, t.wMonth, t.wDay),
+        format!("{:02}:{:02}:{:02}", t.wHour, t.wMinute, t.wSecond),
+    )
+}
+
+/// Le descripteur de sécurité effectif d'un tube, en SDDL (pour les tests G1).
+#[cfg(test)]
+pub fn sddl_du_tube(tube: &File) -> io::Result<String> {
+    use windows::Win32::Security::Authorization::{
+        ConvertSecurityDescriptorToStringSecurityDescriptorW, GetSecurityInfo, SE_KERNEL_OBJECT,
+    };
+    use windows::Win32::Security::DACL_SECURITY_INFORMATION;
+    unsafe {
+        let mut sd = PSECURITY_DESCRIPTOR::default();
+        let r = GetSecurityInfo(
+            HANDLE(tube.as_raw_handle()),
+            SE_KERNEL_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            None,
+            None,
+            None,
+            None,
+            Some(&mut sd),
+        );
+        if r.is_err() {
+            return Err(io::Error::other(format!("GetSecurityInfo : {r:?}")));
+        }
+        let mut texte = PWSTR::null();
+        ConvertSecurityDescriptorToStringSecurityDescriptorW(sd, SDDL_REVISION_1, DACL_SECURITY_INFORMATION, &mut texte, None)
+            .map_err(io::Error::other)?;
+        let s = texte.to_string().map_err(io::Error::other);
+        let _ = LocalFree(Some(HLOCAL(texte.0.cast())));
+        let _ = LocalFree(Some(HLOCAL(sd.0)));
+        s
+    }
+}
