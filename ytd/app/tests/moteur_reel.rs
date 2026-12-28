@@ -57,10 +57,12 @@ fn une_vraie_video_est_telechargee_preparee_verifiee_et_rangee() {
         .expect("un yt-dlp à copier");
     std::fs::copy(source_ytdlp, outils.join("yt-dlp.exe")).expect("copie de yt-dlp");
     std::fs::write(outils.join("derniere-maj.txt"), u64::MAX.to_string()).expect("pas de mise à jour pendant l'essai");
-    // Compte de secours de l'essai L0 (même format : texte Netscape chiffré DPAPI), s'il existe : YouTube peut
-    // exiger une connexion (« not a bot »), c'est alors l'essai 3 qui doit passer.
-    let secours = local().join("YTD-essais").join("secours.bin");
-    if secours.is_file() {
+    // Compte de secours (texte Netscape chiffré DPAPI pour ce compte Windows) : celui du logiciel installé, sinon celui
+    // de l'essai L0 s'il existe encore. YouTube peut exiger une connexion (« not a bot ») : l'essai 3 doit alors passer.
+    let secours = [local().join("YTD").join("secours.bin"), local().join("YTD-essais").join("secours.bin")]
+        .into_iter()
+        .find(|p| p.is_file());
+    if let Some(secours) = secours {
         std::fs::copy(&secours, donnees.join("secours.bin")).expect("compte de secours");
     }
     // Un dossier des montages avec un accent et des espaces, comme ceux de David.
