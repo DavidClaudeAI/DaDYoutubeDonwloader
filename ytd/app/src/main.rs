@@ -7,8 +7,10 @@
 
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
+mod bureau;
 mod config;
 mod disque;
+mod fenetre;
 mod journal;
 mod moteur;
 mod outils;
@@ -18,6 +20,7 @@ mod secours;
 mod service;
 mod systeme;
 mod tube;
+mod zone;
 
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, mpsc};
@@ -85,22 +88,34 @@ fn logiciel(au_demarrage: bool) -> i32 {
         Ok(s) => Arc::new(s),
         Err(e) => {
             journal::ecrire("logiciel", &format!("démarrage refusé : {e}"));
+            alerter(&format!("YouTube Downloader ne peut pas démarrer : {e}."));
             return 2;
         }
     };
     secours::balayer_copies();
     moteur::remettre_d_aplomb(&service);
+    // La liaison s'ouvre tout de suite : la recherche des outils (qui lance ffmpeg) vient après, pour que l'extension
+    // ne voie pas « logiciel fermé » pendant le démarrage.
+    let s = Arc::clone(&service);
+    if let Err(e) = tube::servir(nom_tube, sid, Arc::new(move |d: &[u8]| s.traiter_message(d))) {
+        journal::ecrire("logiciel", &format!("tube impossible ({e}) : arrêt"));
+        alerter("YouTube Downloader ne peut pas démarrer : sa liaison avec l'extension est occupée par un autre programme.");
+        return 1;
+    }
+    bureau::declarer_notifications();
     let outils = outils::Outils::trouver();
+    let pour_evenements = Arc::clone(&service);
     let moteur = moteur::Moteur::nouveau(
         Arc::clone(&service),
         outils,
-        // Le journal ne reçoit ni titre ni identifiant de vidéo (cadrage §6.4) : seulement la nature de l'événement.
-        Box::new(|e| {
-            let nature = match e {
+        Box::new(move |e| {
+            // Le journal ne reçoit ni titre ni identifiant de vidéo (cadrage §6.4) : seulement la nature.
+            let nature = match &e {
                 moteur::Evenement::Rangee { .. } => "vidéo rangée",
                 moteur::Evenement::Erreur { .. } => "vidéo en erreur",
             };
             journal::ecrire("moteur", &format!("événement : {nature}"));
+            fenetre::recevoir_evenement(&pour_evenements, e);
         }),
     );
     {
@@ -111,18 +126,41 @@ fn logiciel(au_demarrage: bool) -> i32 {
         });
     }
 
-    let s = Arc::clone(&service);
-    if let Err(e) = tube::servir(nom_tube, sid, Arc::new(move |d: &[u8]| s.traiter_message(d))) {
-        journal::ecrire("logiciel", &format!("tube impossible ({e}) : arrêt"));
-        return 1;
+    // Les demandes de l'extension qui touchent la fenêtre passent sur le fil principal.
+    {
+        let m = Arc::clone(&moteur);
+        std::thread::spawn(move || {
+            for e in reception {
+                journal::ecrire("logiciel", &format!("effet : {}", nom_effet(&e)));
+                match e {
+                    Effet::FileChangee => m.reveiller(),
+                    Effet::Ouvrir => {
+                        let _ = slint::invoke_from_event_loop(fenetre::montrer_principale);
+                    }
+                    Effet::OuvrirNouveauProjet { nom, video } => {
+                        let _ = slint::invoke_from_event_loop(move || fenetre::ouvrir_nouveau_projet(nom, video));
+                    }
+                    Effet::CookiesSecours(_) => {}
+                }
+            }
+        });
     }
-    for e in reception {
-        journal::ecrire("logiciel", &format!("effet : {}", nom_effet(&e)));
-        if matches!(e, Effet::FileChangee) {
-            moteur.reveiller();
+
+    if let Err(e) = fenetre::lancer(Arc::clone(&service), Arc::clone(&moteur), au_demarrage) {
+        journal::ecrire("logiciel", &format!("fenêtre impossible ({e})"));
+        // Sans fenêtre, la file continue : le relais et le moteur tournent toujours.
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(3600));
         }
     }
     0
+}
+
+/// Une panne au démarrage n'est jamais muette (revue n° 1, constat 10) — sauf dans une instance d'essai (tests).
+fn alerter(texte: &str) {
+    if config::suffixe_essai().is_none() {
+        bureau::alerter("YouTube Downloader", texte);
+    }
 }
 
 fn nom_effet(e: &Effet) -> &'static str {

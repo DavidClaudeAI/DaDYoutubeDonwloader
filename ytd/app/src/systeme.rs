@@ -236,6 +236,21 @@ pub fn date_heure_locales() -> (String, String) {
     )
 }
 
+/// Un instant Unix en heure locale : `jj/mm à hh:mm`.
+pub fn date_locale(unix: u64) -> String {
+    use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
+    use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
+    let intervalles = (unix + 11_644_473_600) * 10_000_000;
+    let ft = FILETIME { dwLowDateTime: intervalles as u32, dwHighDateTime: (intervalles >> 32) as u32 };
+    let (mut utc, mut local) = (SYSTEMTIME::default(), SYSTEMTIME::default());
+    unsafe {
+        if FileTimeToSystemTime(&ft, &mut utc).is_err() || SystemTimeToTzSpecificLocalTime(None, &utc, &mut local).is_err() {
+            return String::new();
+        }
+    }
+    format!("{:02}/{:02} à {:02}:{:02}", local.wDay, local.wMonth, local.wHour, local.wMinute)
+}
+
 /// Le descripteur de sécurité effectif d'un tube, en SDDL (pour les tests G1).
 #[cfg(test)]
 pub fn sddl_du_tube(tube: &File) -> io::Result<String> {

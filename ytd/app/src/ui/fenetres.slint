@@ -1,0 +1,505 @@
+// YouTube Downloader — les fenêtres (maquette : design/maquette.pen, planches 1 et 3).
+import { Button, ScrollView, ListView, LineEdit, CheckBox, SpinBox } from "std-widgets.slint";
+
+export global Couleurs {
+    out property <color> fond: #16181c;
+    out property <color> panneau: #1e2126;
+    out property <color> ligne: #262a31;
+    out property <color> bord: #323741;
+    out property <color> texte: #eceef1;
+    out property <color> discret: #9aa1ac;
+    out property <color> rouge: #e5484d;
+    out property <color> vert: #46a758;
+    out property <color> orange: #f5a524;
+    out property <color> bleu-vert: #2ba3a0;
+}
+
+export struct ProjetUi {
+    id: string,
+    nom: string,
+    detail: string,
+    actif: bool,
+    choisi: bool,
+}
+
+export struct LigneUi {
+    cle: int,
+    vignette: image,
+    titre: string,
+    chaine: string,
+    duree: string,
+    taille: string,
+    etat: string,
+    detail: string,
+    progression: float,
+    genre: string, // telechargement | conversion | attente | pause | erreur | rangee
+    peut-pause: bool,
+    peut-reprendre: bool,
+    peut-annuler: bool,
+    peut-reessayer: bool,
+    peut-retirer: bool,
+    peut-tete: bool,
+}
+
+component Lien inherits TouchArea {
+    in property <string> texte;
+    in property <color> couleur: Couleurs.bleu-vert;
+    mouse-cursor: pointer;
+    height: t.preferred-height;
+    width: t.preferred-width;
+    t := Text { text: root.texte; color: root.couleur; font-size: 12px; }
+}
+
+component Bouton inherits Rectangle {
+    in property <string> texte;
+    in property <bool> principal: false;
+    in property <bool> actif: true;
+    callback clique();
+    height: 32px;
+    min-width: t.preferred-width + 24px;
+    border-radius: 8px;
+    background: !root.actif ? Couleurs.ligne : root.principal ? (ta.has-hover ? #c93c41 : Couleurs.rouge) : (ta.has-hover ? Couleurs.bord : Couleurs.ligne);
+    border-width: root.principal ? 0 : 1px;
+    border-color: Couleurs.bord;
+    opacity: root.actif ? 1 : 0.5;
+    t := Text { text: root.texte; color: root.principal ? white : Couleurs.texte; font-size: 13px; font-weight: root.principal ? 600 : 400; }
+    ta := TouchArea { enabled: root.actif; mouse-cursor: pointer; clicked => { root.clique(); } }
+}
+
+component PetitBouton inherits Rectangle {
+    in property <string> texte;
+    in property <string> aide;
+    callback clique();
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    background: ta.has-hover ? Couleurs.bord : transparent;
+    // Police d'icônes de Windows (Segoe MDL2 Assets) : présente sur Windows 10 et 11.
+    Text { text: root.texte; color: Couleurs.texte; font-size: 14px; font-family: "Segoe MDL2 Assets"; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clique(); } }
+}
+
+component Onglet inherits Rectangle {
+    in property <string> texte;
+    in property <bool> choisi;
+    callback clique();
+    height: 30px;
+    width: t.preferred-width + 20px;
+    border-radius: 6px;
+    background: root.choisi ? Couleurs.ligne : transparent;
+    t := Text { text: root.texte; color: root.choisi ? Couleurs.texte : Couleurs.discret; font-size: 13px; }
+    TouchArea { mouse-cursor: pointer; clicked => { root.clique(); } }
+}
+
+export component FenetrePrincipale inherits Window {
+    title: "YouTube Downloader";
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    min-width: 960px;
+    min-height: 560px;
+    background: Couleurs.fond;
+    default-font-family: "Segoe UI";
+
+    in property <[ProjetUi]> projets;
+    in property <[ProjetUi]> termines;
+    in property <bool> termines-deplies: false;
+    in property <[LigneUi]> lignes;
+    in property <string> projet-nom;
+    in property <string> projet-dossier;
+    in property <string> projet-resume;
+    in property <bool> projet-termine;
+    in property <bool> a-un-projet;
+    in property <int> onglet: 0;
+    in property <string> onglet-tout;
+    in property <string> onglet-en-cours;
+    in property <string> onglet-ranges;
+    in property <string> onglet-erreurs;
+    in property <string> barre-gauche;
+    in property <string> barre-secours;
+    in property <string> barre-outil;
+    in property <string> message;
+
+    callback choisir-projet(string);
+    callback nouveau-projet();
+    callback deplier-termines();
+    callback reglages();
+    callback copier-sources();
+    callback ouvrir-dossier();
+    callback changer-dossier();
+    callback terminer-ou-rouvrir();
+    callback choisir-onglet(int);
+    callback action(int, string);
+
+    HorizontalLayout {
+        // ─── Colonne de gauche ───
+        Rectangle {
+            width: 260px;
+            background: Couleurs.panneau;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    height: 28px;
+                    Rectangle { width: 22px; height: 22px; border-radius: 6px; background: Couleurs.rouge;
+                        Text { text: "▶"; color: white; font-size: 11px; } }
+                    Text { text: "YouTube Downloader"; color: Couleurs.texte; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+                }
+                Rectangle { height: 8px; }
+                HorizontalLayout {
+                    height: 22px;
+                    Text { text: "PROJETS"; color: Couleurs.discret; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                    Rectangle { }
+                    Rectangle {
+                        width: 22px; height: 22px; border-radius: 6px;
+                        background: plus.has-hover ? Couleurs.bord : transparent;
+                        Text { text: "+"; color: Couleurs.texte; font-size: 16px; }
+                        plus := TouchArea { mouse-cursor: pointer; clicked => { root.nouveau-projet(); } }
+                    }
+                }
+                Flickable {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: 2px;
+                        for p in root.projets: Rectangle {
+                            height: 46px;
+                            border-radius: 8px;
+                            background: p.choisi ? Couleurs.ligne : (tp.has-hover ? #22262c : transparent);
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 8px;
+                                Rectangle { width: 7px; height: 7px; y: (parent.height - 7px) / 2; border-radius: 3.5px;
+                                    background: p.actif ? Couleurs.rouge : transparent; }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Text { text: p.nom; color: Couleurs.texte; font-size: 13px; overflow: elide; }
+                                    Text { text: p.detail; color: Couleurs.discret; font-size: 11px; overflow: elide; }
+                                }
+                            }
+                            tp := TouchArea { mouse-cursor: pointer; clicked => { root.choisir-projet(p.id); } }
+                        }
+                        Rectangle { height: 10px; }
+                        Rectangle {
+                            height: 26px;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                Text { text: root.termines-deplies ? "\u{E70D}" : "\u{E76C}"; font-family: "Segoe MDL2 Assets"; color: Couleurs.discret; font-size: 10px; vertical-alignment: center; }
+                                Text { text: "TERMINÉS (" + root.termines.length + ")"; color: Couleurs.discret; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                            }
+                            TouchArea { mouse-cursor: pointer; clicked => { root.deplier-termines(); } }
+                        }
+                        if root.termines-deplies: VerticalLayout {
+                            spacing: 2px;
+                            for p in root.termines: Rectangle {
+                                height: 34px;
+                                border-radius: 8px;
+                                background: p.choisi ? Couleurs.ligne : transparent;
+                                Text { x: 24px; text: p.nom; color: Couleurs.discret; font-size: 12px; overflow: elide; }
+                                TouchArea { mouse-cursor: pointer; clicked => { root.choisir-projet(p.id); } }
+                            }
+                        }
+                    }
+                }
+                Lien { texte: "⚙  Réglages"; couleur: Couleurs.discret; clicked => { root.reglages(); } }
+            }
+        }
+
+        // ─── Le projet choisi ───
+        VerticalLayout {
+            horizontal-stretch: 1;
+            if !root.a-un-projet: Rectangle {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 12px;
+                    Text { text: "Aucun projet pour l'instant"; color: Couleurs.texte; font-size: 18px; horizontal-alignment: center; }
+                    Text { text: "Crée un projet avec le + à droite de PROJETS, ou depuis l'extension sur une vidéo YouTube."; color: Couleurs.discret; font-size: 13px; horizontal-alignment: center; }
+                }
+            }
+            if root.a-un-projet: VerticalLayout {
+                vertical-stretch: 1;
+                padding: 20px;
+                spacing: 12px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    height: 34px;
+                    Text { text: root.projet-nom; color: Couleurs.texte; font-size: 20px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+                    Rectangle { horizontal-stretch: 1; }
+                    Bouton { texte: root.projet-termine ? "Rouvrir le projet" : "Terminer le projet"; clique => { root.terminer-ou-rouvrir(); } }
+                    Bouton { texte: "Copier les sources"; principal: true; clique => { root.copier-sources(); } }
+                    Bouton { texte: "Ouvrir le dossier"; clique => { root.ouvrir-dossier(); } }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    height: 18px;
+                    Text { text: root.projet-dossier; color: Couleurs.discret; font-size: 12px; font-family: "Consolas"; overflow: elide; vertical-alignment: center; }
+                    Lien { texte: "Changer…"; clicked => { root.changer-dossier(); } }
+                    Text { text: root.projet-resume; color: Couleurs.discret; font-size: 12px; vertical-alignment: center; }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    height: 30px;
+                    alignment: start;
+                    Onglet { texte: root.onglet-tout; choisi: root.onglet == 0; clique => { root.choisir-onglet(0); } }
+                    Onglet { texte: root.onglet-en-cours; choisi: root.onglet == 1; clique => { root.choisir-onglet(1); } }
+                    Onglet { texte: root.onglet-ranges; choisi: root.onglet == 2; clique => { root.choisir-onglet(2); } }
+                    Onglet { texte: root.onglet-erreurs; choisi: root.onglet == 3; clique => { root.choisir-onglet(3); } }
+                }
+                if root.message != "": Rectangle {
+                    height: 30px;
+                    border-radius: 8px;
+                    background: #e5484d1a;
+                    Text { x: 10px; text: root.message; color: Couleurs.texte; font-size: 12px; }
+                }
+                // En-têtes du tableau
+                HorizontalLayout {
+                    height: 22px;
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 12px;
+                    Text { text: "VIDÉO"; color: Couleurs.discret; font-size: 11px; font-weight: 600; horizontal-stretch: 1; }
+                    Text { text: "DURÉE"; color: Couleurs.discret; font-size: 11px; font-weight: 600; width: 70px; }
+                    Text { text: "TAILLE"; color: Couleurs.discret; font-size: 11px; font-weight: 600; width: 70px; }
+                    Text { text: "ÉTAT"; color: Couleurs.discret; font-size: 11px; font-weight: 600; width: 230px; }
+                    Rectangle { width: 130px; }
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: 10px;
+                    background: Couleurs.panneau;
+                    clip: true;
+                    ListView {
+                        for l in root.lignes: Rectangle {
+                            height: 76px;
+                            background: tl.has-hover ? #22262c : transparent;
+                            tl := TouchArea { }
+                            HorizontalLayout {
+                                padding: 10px;
+                                spacing: 12px;
+                                Rectangle {
+                                    width: 100px;
+                                    height: 56px;
+                                    border-radius: 6px;
+                                    clip: true;
+                                    background: Couleurs.ligne;
+                                    Image { source: l.vignette; width: 100%; height: 100%; image-fit: cover; }
+                                }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    spacing: 3px;
+                                    Text { text: l.titre; color: Couleurs.texte; font-size: 13px; font-weight: 600; overflow: elide; }
+                                    Text { text: l.chaine; color: Couleurs.discret; font-size: 12px; overflow: elide; }
+                                }
+                                Text { text: l.duree; color: Couleurs.discret; font-size: 12px; width: 70px; vertical-alignment: center; }
+                                Text { text: l.taille; color: Couleurs.discret; font-size: 12px; width: 70px; vertical-alignment: center; }
+                                VerticalLayout {
+                                    width: 230px;
+                                    alignment: center;
+                                    spacing: 5px;
+                                    Text {
+                                        text: l.etat;
+                                        font-size: 12px;
+                                        color: l.genre == "erreur" ? Couleurs.rouge : l.genre == "rangee" ? Couleurs.vert : l.genre == "pause" ? Couleurs.orange : Couleurs.texte;
+                                        overflow: elide;
+                                    }
+                                    if l.genre == "telechargement" || l.genre == "conversion": Rectangle {
+                                        height: 5px;
+                                        border-radius: 2.5px;
+                                        background: Couleurs.ligne;
+                                        Rectangle {
+                                            x: 0;
+                                            width: parent.width * max(0.02, l.progression);
+                                            border-radius: 2.5px;
+                                            background: l.genre == "telechargement" ? Couleurs.rouge : Couleurs.bleu-vert;
+                                        }
+                                    }
+                                    Text { text: l.detail; color: Couleurs.discret; font-size: 11px; overflow: elide; }
+                                }
+                                HorizontalLayout {
+                                    width: 130px;
+                                    alignment: end;
+                                    spacing: 2px;
+                                    if l.peut-tete: PetitBouton { texte: "\u{E74A}"; aide: "Passer en premier"; clique => { root.action(l.cle, "tete"); } }
+                                    if l.peut-pause: PetitBouton { texte: "\u{E769}"; aide: "Pause"; clique => { root.action(l.cle, "pause"); } }
+                                    if l.peut-reprendre: PetitBouton { texte: "\u{E768}"; aide: "Reprendre"; clique => { root.action(l.cle, "reprendre"); } }
+                                    if l.peut-reessayer: PetitBouton { texte: "\u{E72C}"; aide: "Réessayer"; clique => { root.action(l.cle, "reessayer"); } }
+                                    if l.peut-annuler: PetitBouton { texte: "\u{E711}"; aide: "Annuler"; clique => { root.action(l.cle, "annuler"); } }
+                                    if l.peut-retirer: PetitBouton { texte: "\u{E74D}"; aide: "Retirer du projet (le fichier reste)"; clique => { root.action(l.cle, "retirer"); } }
+                                }
+                            }
+                            Rectangle { y: parent.height - 1px; height: 1px; background: Couleurs.ligne; }
+                        }
+                    }
+                }
+            }
+            // Barre d'état
+            Rectangle {
+                height: 30px;
+                background: Couleurs.panneau;
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    spacing: 24px;
+                    Text { text: root.barre-gauche; color: Couleurs.discret; font-size: 12px; vertical-alignment: center; }
+                    Rectangle { horizontal-stretch: 1; }
+                    Text { text: root.barre-secours; color: Couleurs.discret; font-size: 12px; vertical-alignment: center; }
+                    Text { text: root.barre-outil; color: Couleurs.discret; font-size: 12px; vertical-alignment: center; }
+                }
+            }
+        }
+    }
+}
+
+export component FenetreNouveauProjet inherits Window {
+    title: "Nouveau projet — YouTube Downloader";
+    width: 480px;
+    height: 330px;
+    background: Couleurs.fond;
+    default-font-family: "Segoe UI";
+    in-out property <string> nom;
+    in-out property <string> dossier;
+    in-out property <bool> rendre-actif: true;
+    in property <string> erreur;
+    in property <string> video;
+    callback nom-change(string);
+    callback choisir-dossier();
+    callback annuler();
+    callback creer();
+    VerticalLayout {
+        padding: 20px;
+        spacing: 8px;
+        Text { text: "Nouveau projet"; color: Couleurs.texte; font-size: 18px; font-weight: 600; }
+        Text { text: "Nom du projet"; color: Couleurs.discret; font-size: 12px; }
+        LineEdit { text <=> root.nom; placeholder-text: "Vidéo 19"; edited(t) => { root.nom-change(t); } }
+        Text { text: "Où ranger les vidéos"; color: Couleurs.discret; font-size: 12px; }
+        HorizontalLayout {
+            spacing: 8px;
+            LineEdit { text <=> root.dossier; horizontal-stretch: 1; }
+            Bouton { texte: "Choisir…"; clique => { root.choisir-dossier(); } }
+        }
+        Text { text: "Le dossier est créé s'il n'existe pas."; color: Couleurs.discret; font-size: 11px; }
+        CheckBox { text: "En faire le projet actif"; checked <=> root.rendre-actif; }
+        if root.video != "": Text { text: root.video; color: Couleurs.discret; font-size: 11px; }
+        if root.erreur != "": Text { text: root.erreur; color: Couleurs.rouge; font-size: 12px; wrap: word-wrap; }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            Bouton { texte: "Annuler"; clique => { root.annuler(); } }
+            Bouton { texte: "Créer le projet"; principal: true; actif: root.nom != "" && root.dossier != ""; clique => { root.creer(); } }
+        }
+    }
+}
+
+export component FenetreSources inherits Window {
+    title: "Sources — YouTube Downloader";
+    width: 560px;
+    height: 460px;
+    background: Couleurs.fond;
+    default-font-family: "Segoe UI";
+    in property <string> projet;
+    in property <string> texte;
+    in property <string> confirmation;
+    callback copier();
+    callback ouvrir-fichier();
+    VerticalLayout {
+        padding: 20px;
+        spacing: 8px;
+        Text { text: "Sources — " + root.projet; color: Couleurs.texte; font-size: 18px; font-weight: 600; }
+        Text { text: "Fichier : sources.txt, mis à jour à chaque vidéo rangée"; color: Couleurs.discret; font-size: 12px; }
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: 8px;
+            background: Couleurs.panneau;
+            border-width: 1px;
+            border-color: Couleurs.bord;
+            ScrollView {
+                Text { x: 12px; y: 10px; width: parent.width - 24px; text: root.texte == "" ? "Aucune vidéo rangée pour l'instant." : root.texte; color: Couleurs.texte; font-size: 12px; wrap: word-wrap; }
+            }
+        }
+        Text { text: "Seules les vidéos rangées y figurent. Une vidéo retirée du projet en sort aussi."; color: Couleurs.discret; font-size: 11px; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            Text { text: root.confirmation; color: Couleurs.vert; font-size: 12px; vertical-alignment: center; }
+            Bouton { texte: "Ouvrir le fichier"; clique => { root.ouvrir-fichier(); } }
+            Bouton { texte: "Copier dans le presse-papiers"; principal: true; clique => { root.copier(); } }
+        }
+    }
+}
+
+export component FenetreReglages inherits Window {
+    title: "Réglages — YouTube Downloader";
+    width: 560px;
+    height: 560px;
+    background: Couleurs.fond;
+    default-font-family: "Segoe UI";
+    in-out property <bool> demarrage-windows;
+    in-out property <bool> notifications;
+    in-out property <int> simultanes: 2;
+    in property <string> version-outil;
+    in property <string> etat-outil;
+    in property <string> secours;
+    in property <bool> secours-connecte;
+    in property <string> montages;
+    in property <string> outils-chemins;
+    callback change();
+    callback verifier-outil();
+    callback effacer-secours();
+    callback changer-montages();
+    VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+        Text { text: "Réglages"; color: Couleurs.texte; font-size: 18px; font-weight: 600; }
+        VerticalLayout {
+            spacing: 2px;
+            CheckBox { text: "Lancer au démarrage de Windows"; checked <=> root.demarrage-windows; toggled => { root.change(); } }
+            Text { text: "Discret, dans la zone près de l'horloge."; color: Couleurs.discret; font-size: 11px; }
+        }
+        CheckBox { text: "Notification quand une vidéo est rangée"; checked <=> root.notifications; toggled => { root.change(); } }
+        HorizontalLayout {
+            spacing: 12px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                Text { text: "Téléchargements en même temps"; color: Couleurs.texte; font-size: 13px; }
+                Text { text: "Les conversions restent une par une."; color: Couleurs.discret; font-size: 11px; }
+            }
+            SpinBox { minimum: 1; maximum: 4; value <=> root.simultanes; edited => { root.change(); } width: 110px; }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                Text { text: "Outil de téléchargement (yt-dlp)"; color: Couleurs.texte; font-size: 13px; }
+                Text { text: root.version-outil + " · " + root.etat-outil; color: Couleurs.discret; font-size: 11px; wrap: word-wrap; }
+            }
+            Bouton { texte: "Vérifier"; clique => { root.verifier-outil(); } }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                Text { text: "Compte YouTube de secours"; color: Couleurs.texte; font-size: 13px; }
+                Text { text: root.secours; color: Couleurs.discret; font-size: 11px; wrap: word-wrap; }
+            }
+            if root.secours-connecte: Bouton { texte: "Effacer"; clique => { root.effacer-secours(); } }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                Text { text: "Dossier des montages"; color: Couleurs.texte; font-size: 13px; }
+                Text { text: root.montages; color: Couleurs.discret; font-size: 11px; wrap: word-wrap; }
+            }
+            Bouton { texte: "Changer"; clique => { root.changer-montages(); } }
+        }
+        Text { text: root.outils-chemins; color: Couleurs.discret; font-size: 10px; wrap: word-wrap; }
+        Rectangle { vertical-stretch: 1; }
+        Text { text: "Fait avec Slint (licence libre de droits pour les applications de bureau)."; color: Couleurs.discret; font-size: 10px; }
+    }
+}

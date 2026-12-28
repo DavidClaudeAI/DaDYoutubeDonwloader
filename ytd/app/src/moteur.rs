@@ -33,7 +33,6 @@ const ESSAIS_SECOURS_PAR_HEURE: usize = 3;
 const ATTENTE_REPRISE: u64 = 60;
 
 /// Ce que le moteur signale à la fenêtre (notifications, lot 5).
-#[allow(dead_code)] // champs lus par les notifications de la fenêtre (lot 5)
 #[derive(Debug, Clone)]
 pub enum Evenement {
     Rangee { titre: String, projet: String },
@@ -230,7 +229,7 @@ impl Moteur {
         lignes.into_iter().map(|(c, final_, travail)| (c, final_.is_file() && !travail.exists())).collect()
     }
 
-    // ─── Actions de David (fenêtre, branchées au lot 5) ───
+    // ─── Actions de David (fenêtre) ───
 
     /// Demande l'arrêt de la tâche d'une vidéo (son job entier, ou son lancement à venir).
     fn arreter(&self, cle: u64) {
@@ -244,7 +243,6 @@ impl Moteur {
 
     /// Attend la fin de l'ancienne tâche (10 s au plus), puis efface les fichiers de travail **si** la vidéo est
     /// toujours annulée ou retirée (une vidéo relancée entre-temps garde ses fichiers).
-    #[allow(dead_code)] // appelé par la fenêtre (lot 5)
     fn effacer_apres_arret(self: &Arc<Self>, ligne: Ligne, dossier: PathBuf) {
         let m = Arc::clone(self);
         std::thread::spawn(move || {
@@ -266,7 +264,6 @@ impl Moteur {
         });
     }
 
-    #[allow(dead_code)] // appelé par la fenêtre (lot 5)
     pub fn pause(&self, cle: u64) -> Result<(), String> {
         self.service.modifier(|m| m.pause(cle)).map_err(|e| e.to_string())?;
         self.arreter(cle);
@@ -274,14 +271,12 @@ impl Moteur {
         Ok(())
     }
 
-    #[allow(dead_code)] // appelé par la fenêtre (lot 5)
     pub fn reprendre(&self, cle: u64) -> Result<(), String> {
         self.service.modifier(|m| m.reprendre(cle)).map_err(|e| e.to_string())?;
         self.reveiller();
         Ok(())
     }
 
-    #[allow(dead_code)] // appelé par la fenêtre (lot 5)
     pub fn annuler(self: &Arc<Self>, cle: u64) -> Result<(), String> {
         let (ligne, dossier) = self.ligne_et_dossier(cle).ok_or("vidéo inconnue")?;
         self.service.modifier(|m| m.annuler(cle)).map_err(|e| e.to_string())?;
@@ -292,7 +287,6 @@ impl Moteur {
     }
 
     /// « Retirer du projet » (D2) : le fichier rangé reste ; les fichiers de travail d'une vidéo non rangée partent.
-    #[allow(dead_code)] // appelé par la fenêtre (lot 5)
     pub fn retirer(self: &Arc<Self>, cle: u64) -> Result<(), String> {
         let (_, dossier) = self.ligne_et_dossier(cle).ok_or("vidéo inconnue")?;
         let ligne = self.service.modifier(|m| m.retirer(cle)).map_err(|e| e.to_string())?;
@@ -304,14 +298,12 @@ impl Moteur {
         Ok(())
     }
 
-    #[allow(dead_code)] // appelé par la fenêtre (lot 5)
     pub fn reessayer(&self, cle: u64) -> Result<(), String> {
         self.service.modifier(|m| m.reessayer(cle)).map_err(|e| e.to_string())?;
         self.reveiller();
         Ok(())
     }
 
-    #[allow(dead_code)] // appelé par la fenêtre (lot 5)
     pub fn tout_mettre_en_pause(&self) {
         let a_arreter = self.service.modifier(|m| m.tout_mettre_en_pause());
         for cle in a_arreter {
@@ -319,7 +311,6 @@ impl Moteur {
         }
     }
 
-    #[allow(dead_code)] // appelé par la fenêtre (lot 5)
     pub fn tout_reprendre(&self) {
         self.service.modifier(|m| m.tout_reprendre());
         self.reveiller();
@@ -327,7 +318,6 @@ impl Moteur {
 
     /// « Quitter » : plus aucun rapport n'est écrit, tout s'arrête ; les vidéos actives reprendront au prochain
     /// lancement (la remise d'aplomb les ramène à leur forme d'attente), les `.part` sont gardés.
-    #[allow(dead_code)] // appelé par la fenêtre (lot 5)
     pub fn arreter_tout(&self) {
         self.fermeture.store(true, Ordering::SeqCst);
         for t in self.taches().values_mut() {
@@ -339,7 +329,6 @@ impl Moteur {
         secours::balayer_copies();
     }
 
-    #[allow(dead_code)] // appelé par la fenêtre (lot 5)
     pub fn nombre_actives(&self) -> usize {
         self.taches().len()
     }
