@@ -121,6 +121,13 @@ pub struct Ligne {
     /// Avancement 0..1 de l'étape en cours (affichage seulement).
     #[serde(default)]
     pub progression: f32,
+    /// Numéro d'exécution, augmenté à chaque départ d'étape : un rapport du moteur n'est appliqué que s'il vient de
+    /// l'exécution en cours (revue n° 2 : un fil tué ne peut pas toucher une exécution relancée).
+    #[serde(default)]
+    pub execution: u64,
+    /// Nom du fichier source rendu par yt-dlp dans le dossier de travail (la préparation n'utilise que lui).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -169,6 +176,9 @@ pub struct Memoire {
     pub prochaine_cle: u64,
     #[serde(default)]
     pub reponses: VecDeque<ReponseGardee>,
+    /// Heures (Unix) des essais avec le compte de secours : le plafond de 3 par heure survit à un redémarrage.
+    #[serde(default)]
+    pub essais_secours: Vec<u64>,
 }
 
 fn un() -> u64 {
@@ -188,6 +198,7 @@ impl Default for Memoire {
             prochain_projet: 1,
             prochaine_cle: 1,
             reponses: VecDeque::new(),
+            essais_secours: Vec::new(),
         }
     }
 }
@@ -360,6 +371,8 @@ pub(crate) mod tests {
             rangee_le: None,
             prochain_essai_a: None,
             progression: 0.5,
+            execution: 3,
+            source: Some("dQw4w9WgXcQ-1.source.mkv".into()),
         });
         m
     }

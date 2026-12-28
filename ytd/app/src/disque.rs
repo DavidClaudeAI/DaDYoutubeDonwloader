@@ -5,7 +5,7 @@ use std::path::Path;
 
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, ERROR_FILE_EXISTS};
 use windows::Win32::Storage::FileSystem::{
-    FILE_ATTRIBUTE_HIDDEN, GetDiskFreeSpaceExW, GetFileAttributesW, MOVE_FILE_FLAGS, MoveFileExW, SetFileAttributesW,
+    FILE_ATTRIBUTE_HIDDEN, GetDiskFreeSpaceExW, GetFileAttributesW, MOVEFILE_WRITE_THROUGH, MoveFileExW, SetFileAttributesW,
     FILE_FLAGS_AND_ATTRIBUTES,
 };
 use windows::core::HSTRING;
@@ -28,8 +28,9 @@ pub enum Deplacement {
 }
 
 /// Renomme `source` en `cible` **sans** `MOVEFILE_REPLACE_EXISTING` : si `cible` existe, rien n'est touché.
+/// `MOVEFILE_WRITE_THROUGH` : le renommage est sur le disque avant que la mémoire dise « rangée ».
 pub fn deplacer_sans_ecraser(source: &Path, cible: &Path) -> Deplacement {
-    match unsafe { MoveFileExW(&HSTRING::from(source.as_os_str()), &HSTRING::from(cible.as_os_str()), MOVE_FILE_FLAGS(0)) } {
+    match unsafe { MoveFileExW(&HSTRING::from(source.as_os_str()), &HSTRING::from(cible.as_os_str()), MOVEFILE_WRITE_THROUGH) } {
         Ok(()) => Deplacement::Fait,
         Err(e) if e.code() == ERROR_ALREADY_EXISTS.to_hresult() || e.code() == ERROR_FILE_EXISTS.to_hresult() => {
             Deplacement::NomPris

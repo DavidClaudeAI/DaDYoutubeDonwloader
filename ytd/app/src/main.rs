@@ -19,7 +19,11 @@ mod service;
 mod systeme;
 mod tube;
 
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, mpsc};
+
+/// Vrai dans le logiciel principal (pas dans le relais).
+static LOGICIEL: AtomicBool = AtomicBool::new(false);
 
 use serde_json::json;
 use ytd_coeur::protocole::{self, Effet};
@@ -30,8 +34,11 @@ fn main() {
     std::panic::set_hook(Box::new(|info| {
         let ou = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
         journal::ecrire("panique", &format!("arrêt sur panique à {ou}"));
-        // Aucune copie en clair des cookies ne survit à un arrêt brutal.
-        secours::balayer_copies();
+        // Aucune copie en clair des cookies ne survit à un arrêt brutal — seulement dans le logiciel principal : une
+        // panique du relais ne doit pas effacer la copie d'un essai en cours (revue n° 2).
+        if LOGICIEL.load(std::sync::atomic::Ordering::SeqCst) {
+            secours::balayer_copies();
+        }
         std::process::exit(101);
     }));
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -53,6 +60,7 @@ fn reveiller_instance(nom_tube: &str) {
 }
 
 fn logiciel(au_demarrage: bool) -> i32 {
+    LOGICIEL.store(true, std::sync::atomic::Ordering::SeqCst);
     let Ok(sid) = systeme::sid_utilisateur() else { return 1 };
     let nom_tube = config::nom_tube(&sid);
     let _verrou = match systeme::prendre_verrou(&config::nom_verrou(&sid)) {

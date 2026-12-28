@@ -1,28 +1,36 @@
 //! Le moteur (lot 3) : démarre ce que la file permet, fait travailler yt-dlp, ffprobe et ffmpeg, et rapporte au cœur.
 //!
-//! Chaque vidéo active a un fil et un [`Arreteur`] (son job Windows). Pause, annulation, retrait et « Tout mettre en
-//! pause » arrêtent le job ; le cœur ignore alors les rapports d'une étape quittée. Les fichiers de travail vivent dans
-//! `<dossier du projet>\.ytd-en-cours\` sous le préfixe `<id>-<clé>` ; seul ce dossier est jamais effacé.
+//! **Identité des tâches** (revue n° 2) : chaque départ d'étape porte un numéro d'exécution (`Ligne::execution`). La
+//! tâche est inscrite dans `taches` **avant** son fil ; chaque programme est créé suspendu, et n'est relancé qu'après
+//! avoir vérifié, sous le verrou des tâches, que l'arrêt n'a pas été demandé et que la vidéo est toujours à cette
+//! exécution. Un rapport au cœur n'est appliqué que s'il vient de l'exécution en cours. Une pause ou une annulation
+//! est donc toujours entendue, et un fil tué ne touche jamais une exécution relancée.
+//!
+//! Les fichiers de travail vivent dans `<dossier du projet>\.ytd-en-cours\` sous le préfixe `<id>-<clé>` ; seul ce
+//! dossier est jamais effacé.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
-use ytd_coeur::file::{Action, Suite};
-use ytd_coeur::{noms, recette, travail, Etape, Ligne, Projet};
+use ytd_coeur::file::Suite;
+use ytd_coeur::{noms, recette, travail, Etape, Ligne, Memoire, Projet, Refus};
 
 use crate::disque::{self, Deplacement};
 use crate::outils::Outils;
-use crate::processus::{self, Arreteur, Processus};
+use crate::processus::{Arreteur, Processus};
 use crate::service::{Service, maintenant};
 use crate::{journal, secours};
 
 /// Carte graphique occupée (D3) : nouvel essai dans 10 min.
 const ATTENTE_NVENC: u64 = 600;
-/// Au plus 3 essais avec le compte de secours par heure, tous projets confondus.
+/// Au plus 3 essais avec le compte de secours par heure, tous projets confondus (compteur gardé dans la mémoire).
 const ESSAIS_SECOURS_PAR_HEURE: usize = 3;
+/// Un projet injoignable n'est revérifié qu'une fois par minute (revue n° 2 : pas de boucle de requêtes).
+const ATTENTE_REPRISE: u64 = 60;
 
 /// Ce que le moteur signale à la fenêtre (notifications, lot 5).
 #[allow(dead_code)] // champs lus par les notifications de la fenêtre (lot 5)
@@ -32,11 +40,27 @@ pub enum Evenement {
     Erreur { titre: String, message: String },
 }
 
+/// Une tâche en cours pour une vidéo.
+#[derive(Debug)]
+struct Tache {
+    execution: u64,
+    arreteur: Option<Arreteur>,
+    arret_demande: bool,
+}
+
+/// Pourquoi un projet attend : le dossier manque, ou la place (octets nécessaires).
+#[derive(Debug, Clone, Copy)]
+struct Attente {
+    besoin: u64,
+    depuis: u64,
+}
+
 pub struct Moteur {
     service: Arc<Service>,
     outils: Mutex<Outils>,
-    taches: Mutex<HashMap<u64, Arreteur>>,
-    essais_secours: Mutex<VecDeque<u64>>,
+    taches: Mutex<HashMap<u64, Tache>>,
+    injoignables: Mutex<HashMap<String, Attente>>,
+    fermeture: AtomicBool,
     reveil: (Mutex<bool>, Condvar),
     sur_evenement: Box<dyn Fn(Evenement) + Send + Sync>,
 }
@@ -47,7 +71,7 @@ impl std::fmt::Debug for Moteur {
     }
 }
 
-/// Rend l'heure locale `hh:mm` d'un instant Unix proche (pour « nouvel essai à hh:mm »).
+/// Rend l'heure locale `hh:mm` d'un instant proche (pour « nouvel essai à hh:mm »).
 fn heure_dans(secondes: u64) -> String {
     let (_, h) = crate::systeme::date_heure_locales();
     let mut parties = h.split(':').map(|x| x.parse::<u64>().unwrap_or(0));
@@ -56,13 +80,21 @@ fn heure_dans(secondes: u64) -> String {
     format!("{:02}:{:02}", total / 60, total % 60)
 }
 
+/// Le contexte d'une tâche : la vidéo, son exécution, son projet.
+#[derive(Debug, Clone)]
+struct Contexte {
+    ligne: Ligne,
+    projet: Projet,
+}
+
 impl Moteur {
     pub fn nouveau(service: Arc<Service>, outils: Outils, sur_evenement: Box<dyn Fn(Evenement) + Send + Sync>) -> Arc<Moteur> {
         Arc::new(Moteur {
             service,
             outils: Mutex::new(outils),
             taches: Mutex::new(HashMap::new()),
-            essais_secours: Mutex::new(VecDeque::new()),
+            injoignables: Mutex::new(HashMap::new()),
+            fermeture: AtomicBool::new(false),
             reveil: (Mutex::new(false), Condvar::new()),
             sur_evenement,
         })
@@ -72,11 +104,15 @@ impl Moteur {
         self.outils.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
+    fn taches(&self) -> std::sync::MutexGuard<'_, HashMap<u64, Tache>> {
+        self.taches.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// Démarre la boucle : réveil à chaque changement de la file, et toutes les 5 s (disques revenus, D3).
     pub fn demarrer(self: &Arc<Self>) {
         let m = Arc::clone(self);
         let _ = std::thread::Builder::new().name("moteur".into()).spawn(move || {
-            loop {
+            while !m.fermeture.load(Ordering::SeqCst) {
                 m.tour();
                 let (verrou, cv) = &m.reveil;
                 let mut r = verrou.lock().unwrap_or_else(|e| e.into_inner());
@@ -95,54 +131,133 @@ impl Moteur {
     }
 
     fn tour(self: &Arc<Self>) {
-        // Disques revenus : reprise automatique des projets injoignables.
-        let revenus: Vec<String> = self.service.lire(|m| {
-            m.projets
-                .iter()
-                .filter(|p| m.lignes.iter().any(|l| l.projet == p.id && l.etape == Etape::ProjetInjoignable))
-                .filter(|p| Path::new(&p.dossier).is_dir())
-                .map(|p| p.id.clone())
-                .collect()
-        });
-        for p in revenus {
-            journal::ecrire("moteur", &format!("projet {p} de nouveau joignable"));
-            self.service.modifier(|m| m.projet_revenu(&p));
-        }
-        let actions = self.service.modifier(|m| m.demarrer_suivantes(maintenant()));
-        for a in actions {
-            let m = Arc::clone(self);
-            let _ = std::thread::Builder::new().name("tache".into()).spawn(move || match a {
-                Action::Telecharger(cle) => m.telecharger(cle),
-                Action::Preparer(cle) => m.preparer(cle),
-            });
-        }
-        if self.taches.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+        self.reprendre_projets();
+        // Mise à jour de yt-dlp : décidée d'après la mémoire (aucune vidéo active), AVANT de démarrer quoi que ce
+        // soit, et bornée dans le temps (revue n° 2).
+        let rien_actif = self.service.lire(|m| !m.lignes.iter().any(|l| l.etape.active())) && self.taches().is_empty();
+        if rien_actif {
             let o = self.outils();
             if o.mise_a_jour_due() {
                 let _ = o.mettre_a_jour_ytdlp();
             }
         }
+        if self.fermeture.load(Ordering::SeqCst) {
+            return;
+        }
+        // Démarrage et inscription des tâches sous le même verrou que la mémoire : une tâche existe dans `taches`
+        // avant même que son fil ne naisse.
+        let departs = {
+            let mut taches = self.taches();
+            self.service.modifier(|m| {
+                let actions = m.demarrer_suivantes(maintenant());
+                actions
+                    .into_iter()
+                    .filter_map(|a| {
+                        let (cle, telecharger) = match a {
+                            ytd_coeur::file::Action::Telecharger(c) => (c, true),
+                            ytd_coeur::file::Action::Preparer(c) => (c, false),
+                        };
+                        let execution = m.ligne(cle)?.execution;
+                        taches.insert(cle, Tache { execution, arreteur: None, arret_demande: false });
+                        Some((cle, execution, telecharger))
+                    })
+                    .collect::<Vec<_>>()
+            })
+        };
+        for (cle, execution, telecharger) in departs {
+            let m = Arc::clone(self);
+            let _ = std::thread::Builder::new().name("tache".into()).spawn(move || {
+                if telecharger {
+                    m.telecharger(cle, execution);
+                } else {
+                    m.preparer(cle, execution);
+                }
+                m.fin_de_tache(cle, execution);
+            });
+        }
+    }
+
+    /// Projets injoignables : reprise seulement si le dossier est revenu **et** la place suffit, au plus une fois par
+    /// minute ; les accès au disque se font hors du verrou de la mémoire.
+    fn reprendre_projets(&self) {
+        let candidats: Vec<(String, PathBuf)> = self.service.lire(|m| {
+            m.projets
+                .iter()
+                .filter(|p| m.lignes.iter().any(|l| l.projet == p.id && l.etape == Etape::ProjetInjoignable))
+                .map(|p| (p.id.clone(), PathBuf::from(&p.dossier)))
+                .collect()
+        });
+        let maintenant = maintenant();
+        for (id, dossier) in candidats {
+            let attente = self.injoignables.lock().unwrap_or_else(|e| e.into_inner()).get(&id).copied();
+            if let Some(a) = attente
+                && maintenant.saturating_sub(a.depuis) < ATTENTE_REPRISE
+            {
+                continue;
+            }
+            let pret = dossier.is_dir()
+                && attente.is_none_or(|a| a.besoin == 0 || disque::place_libre(&dossier).is_ok_and(|l| l >= a.besoin));
+            if !pret {
+                if let Some(a) = self.injoignables.lock().unwrap_or_else(|e| e.into_inner()).get_mut(&id) {
+                    a.depuis = maintenant;
+                }
+                continue;
+            }
+            journal::ecrire("moteur", &format!("projet {id} de nouveau joignable"));
+            self.injoignables.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+            let fichiers = self.fichiers_ranges(&id);
+            self.service.modifier(|m| {
+                m.reconnaitre_rangements(Some(&id), maintenant, &|l| fichiers.iter().any(|(c, oui)| *c == l.cle && *oui));
+                m.projet_revenu(&id);
+            });
+        }
+    }
+
+    /// Pour chaque vidéo en vérification d'un projet : le nom prévu est-il sur le disque et le travail absent ?
+    fn fichiers_ranges(&self, projet: &str) -> Vec<(u64, bool)> {
+        let lignes: Vec<(u64, PathBuf, PathBuf)> = self.service.lire(|m| {
+            let Some(p) = m.projet(projet) else { return Vec::new() };
+            let d = PathBuf::from(&p.dossier);
+            m.lignes
+                .iter()
+                .filter(|l| l.projet == projet && l.nom_final.is_some())
+                .map(|l| {
+                    let nom = l.nom_final.clone().unwrap_or_default();
+                    (l.cle, d.join(nom), travail::dossier_travail(&d).join(format!("{}.mp4", travail::prefixe(l))))
+                })
+                .collect()
+        });
+        lignes.into_iter().map(|(c, final_, travail)| (c, final_.is_file() && !travail.exists())).collect()
     }
 
     // ─── Actions de David (fenêtre, branchées au lot 5) ───
 
-    /// Arrête ce qui tourne pour une vidéo (son job entier).
+    /// Demande l'arrêt de la tâche d'une vidéo (son job entier, ou son lancement à venir).
     fn arreter(&self, cle: u64) {
-        if let Some(a) = self.taches.lock().unwrap_or_else(|e| e.into_inner()).get(&cle) {
-            a.arreter();
+        if let Some(t) = self.taches().get_mut(&cle) {
+            t.arret_demande = true;
+            if let Some(a) = &t.arreteur {
+                a.arreter();
+            }
         }
     }
 
-    /// Attend (10 s au plus) que le fil d'une vidéo soit fini, puis efface ses fichiers de travail.
+    /// Attend la fin de l'ancienne tâche (10 s au plus), puis efface les fichiers de travail **si** la vidéo est
+    /// toujours annulée ou retirée (une vidéo relancée entre-temps garde ses fichiers).
     #[allow(dead_code)] // appelé par la fenêtre (lot 5)
     fn effacer_apres_arret(self: &Arc<Self>, ligne: Ligne, dossier: PathBuf) {
         let m = Arc::clone(self);
         std::thread::spawn(move || {
             for _ in 0..100 {
-                if !m.taches.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&ligne.cle) {
+                if m.taches().get(&ligne.cle).is_none_or(|t| t.execution != ligne.execution) {
                     break;
                 }
                 std::thread::sleep(Duration::from_millis(100));
+            }
+            let toujours_sans_suite =
+                m.service.lire(|mem| mem.ligne(ligne.cle).is_none_or(|l| l.etape == Etape::Annulee));
+            if !toujours_sans_suite {
+                return;
             }
             let b = travail::effacer_ligne(&travail::dossier_travail(&dossier), &ligne);
             if !b.echecs.is_empty() {
@@ -210,17 +325,23 @@ impl Moteur {
         self.reveiller();
     }
 
-    /// « Quitter » : arrête tout proprement ; les `.part` sont gardés et la file reprendra au prochain lancement.
+    /// « Quitter » : plus aucun rapport n'est écrit, tout s'arrête ; les vidéos actives reprendront au prochain
+    /// lancement (la remise d'aplomb les ramène à leur forme d'attente), les `.part` sont gardés.
     #[allow(dead_code)] // appelé par la fenêtre (lot 5)
     pub fn arreter_tout(&self) {
-        for a in self.taches.lock().unwrap_or_else(|e| e.into_inner()).values() {
-            a.arreter();
+        self.fermeture.store(true, Ordering::SeqCst);
+        for t in self.taches().values_mut() {
+            t.arret_demande = true;
+            if let Some(a) = &t.arreteur {
+                a.arreter();
+            }
         }
+        secours::balayer_copies();
     }
 
     #[allow(dead_code)] // appelé par la fenêtre (lot 5)
     pub fn nombre_actives(&self) -> usize {
-        self.taches.lock().unwrap_or_else(|e| e.into_inner()).len()
+        self.taches().len()
     }
 
     // ─── Le travail ───
@@ -233,33 +354,64 @@ impl Moteur {
         })
     }
 
-    fn projet_de(&self, ligne: &Ligne) -> Option<Projet> {
-        self.service.lire(|m| m.projet(&ligne.projet).cloned())
+    /// Le contexte si la vidéo est toujours à cette exécution.
+    fn contexte(&self, cle: u64, execution: u64) -> Option<Contexte> {
+        self.service.lire(|m| {
+            let l = m.ligne(cle).filter(|l| l.execution == execution)?.clone();
+            let p = m.projet(&l.projet)?.clone();
+            Some(Contexte { ligne: l, projet: p })
+        })
+    }
+
+    /// Applique un rapport au cœur **seulement** s'il vient de l'exécution en cours, et pas pendant « Quitter ».
+    fn rapporter<R>(&self, cle: u64, execution: u64, f: impl FnOnce(&mut Memoire) -> Result<R, Refus>) -> Result<R, Refus> {
+        if self.fermeture.load(Ordering::SeqCst) {
+            return Err(Refus::Impossible("fermeture en cours"));
+        }
+        self.service.modifier(|m| {
+            if m.ligne(cle).is_some_and(|l| l.execution == execution) {
+                f(m)
+            } else {
+                Err(Refus::Impossible("Rapport d'une exécution périmée."))
+            }
+        })
+    }
+
+    fn toujours(&self, cle: u64, execution: u64, etape: Etape) -> bool {
+        self.service.lire(|m| m.ligne(cle).is_some_and(|l| l.execution == execution && l.etape == etape))
     }
 
     /// Le dossier de travail, prêt ; sinon le projet passe « injoignable » (disque débranché, dossier déplacé).
     fn preparer_dossier(&self, projet: &Projet) -> Option<PathBuf> {
         let dossier = Path::new(&projet.dossier);
         if !dossier.is_dir() {
-            self.injoignable(projet, "Dossier du projet introuvable : disque débranché ou dossier déplacé ?");
+            self.injoignable(projet, "Dossier du projet introuvable : disque débranché ou dossier déplacé ?", 0);
             return None;
         }
         let t = travail::dossier_travail(dossier);
         if let Err(e) = std::fs::create_dir_all(&t) {
-            self.injoignable(projet, &format!("Dossier de travail impossible à créer ({e})"));
+            self.injoignable(projet, &format!("Dossier de travail impossible à créer ({e})"), 0);
             return None;
         }
         // Un dossier de travail qui serait un lien (jonction, lien symbolique) n'est jamais utilisé.
         if std::fs::symlink_metadata(&t).map(|m| travail::est_un_lien(&m)).unwrap_or(true) {
-            self.injoignable(projet, "Le dossier .ytd-en-cours est un lien vers ailleurs : retire-le, la file reprendra.");
+            self.injoignable(projet, "Le dossier .ytd-en-cours est un lien vers ailleurs : retire-le, la file reprendra.", 0);
             return None;
         }
         disque::cacher(&t);
         Some(t)
     }
 
-    fn injoignable(&self, projet: &Projet, message: &str) {
+    /// Met le projet en attente. `besoin` : octets à retrouver avant de reprendre (0 : le dossier suffit).
+    fn injoignable(&self, projet: &Projet, message: &str, besoin: u64) {
         journal::ecrire("moteur", &format!("projet {} injoignable : {message}", projet.id));
+        self.injoignables
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(projet.id.clone(), Attente { besoin, depuis: maintenant() });
+        if self.fermeture.load(Ordering::SeqCst) {
+            return;
+        }
         let a_arreter = self.service.modifier(|m| m.projet_injoignable(&projet.id, message));
         for c in a_arreter {
             self.arreter(c);
@@ -269,34 +421,56 @@ impl Moteur {
     fn assez_de_place(&self, projet: &Projet, besoin: u64) -> bool {
         match disque::place_libre(Path::new(&projet.dossier)) {
             Ok(libre) if libre < besoin => {
-                self.injoignable(projet, "Disque plein : libère de la place, la file reprendra seule.");
+                self.injoignable(projet, "Disque plein : libère de la place, la file reprendra seule.", besoin);
                 false
             }
             _ => true,
         }
     }
 
-    fn echec(&self, ligne: &Ligne, message: &str, suite: Suite) {
+    fn echec(&self, ctx: &Contexte, message: &str, suite: Suite) {
+        let ligne = &ctx.ligne;
         // Ni titre ni identifiant de vidéo au journal (un message de yt-dlp peut contenir l'identifiant).
         journal::ecrire("moteur", &format!("vidéo {} : {}", ligne.cle, message.replace(ligne.video.texte(), "<vidéo>")));
-        let definitive = matches!(suite, Suite::Definitive);
-        if self.service.modifier(|m| m.echec(ligne.cle, message, suite)).is_ok() && definitive {
+        let definitive = matches!(suite, Suite::Definitive | Suite::Retelecharger);
+        if self.rapporter(ligne.cle, ligne.execution, |m| m.echec(ligne.cle, message, suite)).is_ok() && definitive {
             let titre = ligne.infos.as_ref().map(|i| i.titre.clone()).unwrap_or_else(|| ligne.video.to_string());
             (self.sur_evenement)(Evenement::Erreur { titre, message: message.to_string() });
         }
     }
 
-    /// Lance un programme pour la vidéo `cle`, en lisant sa sortie ligne par ligne. Rend (code, fin de la sortie
-    /// d'erreur), ou `None` si le lancement a échoué. Le job est inscrit pour que pause et annulation l'arrêtent.
-    fn lancer_suivi(&self, cle: u64, exe: &Path, args: &[String], mut ligne_lue: impl FnMut(&str)) -> Option<(u32, String)> {
-        let mut p = match Processus::lancer(exe, args) {
+    /// Lance un programme pour une tâche : créé suspendu, puis relancé seulement si l'arrêt n'est pas demandé et que la
+    /// vidéo est toujours à cette exécution et cette étape. Lit la sortie ligne par ligne (en octets : une ligne non
+    /// UTF-8 n'arrête pas la lecture). Rend (code, fin de la sortie d'erreur), ou `None` si rien n'a tourné.
+    fn lancer_suivi(
+        &self,
+        ctx: &Contexte,
+        etape: Etape,
+        exe: &Path,
+        args: &[String],
+        mut ligne_lue: impl FnMut(&str),
+    ) -> Option<(u32, String)> {
+        let (cle, execution) = (ctx.ligne.cle, ctx.ligne.execution);
+        let mut p = match Processus::lancer_suspendu(exe, args) {
             Ok(p) => p,
             Err(e) => {
                 journal::ecrire("moteur", &format!("lancement de {} impossible ({e})", exe.display()));
                 return None;
             }
         };
-        self.taches.lock().unwrap_or_else(|e| e.into_inner()).insert(cle, p.arreteur());
+        {
+            let mut taches = self.taches();
+            let permis = taches.get(&cle).is_some_and(|t| t.execution == execution && !t.arret_demande)
+                && !self.fermeture.load(Ordering::SeqCst)
+                && self.toujours(cle, execution, etape);
+            if !permis {
+                return None; // `p` est détruit sans avoir tourné : son job l'arrête.
+            }
+            if let Some(t) = taches.get_mut(&cle) {
+                t.arreteur = Some(p.arreteur());
+            }
+            p.relancer();
+        }
         let mut erreurs = p.erreurs.take();
         let fil = std::thread::spawn(move || {
             let mut o = Vec::new();
@@ -309,37 +483,51 @@ impl Moteur {
             t[t.floor_char_boundary(debut)..].to_string()
         });
         if let Some(s) = p.sortie.take() {
-            for l in BufReader::new(s).lines().map_while(Result::ok) {
-                ligne_lue(&l);
+            for brute in BufReader::new(s).split(b'\n').map_while(Result::ok) {
+                ligne_lue(String::from_utf8_lossy(&brute).trim_end_matches('\r'));
             }
         }
         let code = p.attendre().unwrap_or(1);
         let erreurs = fil.join().unwrap_or_default();
+        if let Some(t) = self.taches().get_mut(&cle)
+            && t.execution == execution
+        {
+            t.arreteur = None;
+        }
         Some((code, erreurs))
     }
 
-    fn fin_de_tache(&self, cle: u64) {
-        self.taches.lock().unwrap_or_else(|e| e.into_inner()).remove(&cle);
+    /// Retire la tâche, seulement si c'est bien la sienne.
+    fn fin_de_tache(&self, cle: u64, execution: u64) {
+        let mut taches = self.taches();
+        if taches.get(&cle).is_some_and(|t| t.execution == execution) {
+            taches.remove(&cle);
+        }
+        drop(taches);
         self.reveiller();
     }
 
-    /// Une copie des cookies du compte de secours pour l'essai 3, dans la limite de 3 essais par heure.
+    /// Une copie des cookies du compte de secours pour l'essai 3, dans la limite de 3 essais par heure (compteur gardé
+    /// dans la mémoire : il survit à un redémarrage).
     fn cookies_pour(&self, ligne: &Ligne) -> Result<Option<secours::CopieEssai>, String> {
         if ligne.essai != 3 {
             return Ok(None);
         }
-        let mut essais = self.essais_secours.lock().unwrap_or_else(|e| e.into_inner());
         let maintenant = maintenant();
-        while essais.front().is_some_and(|t| maintenant.saturating_sub(*t) > 3600) {
-            essais.pop_front();
-        }
-        if essais.len() >= ESSAIS_SECOURS_PAR_HEURE {
+        let accorde = self.service.modifier(|m| {
+            m.essais_secours.retain(|t| maintenant.saturating_sub(*t) <= 3600);
+            if m.essais_secours.len() >= ESSAIS_SECOURS_PAR_HEURE {
+                return false;
+            }
+            m.essais_secours.push(maintenant);
+            true
+        });
+        if !accorde {
             return Err("Trop d'essais avec le compte de secours cette heure-ci : réessaie un peu plus tard.".into());
         }
-        let copie = secours::copie_pour_essai(&travail::prefixe(ligne))
-            .ok_or("Le compte de secours n'est plus connecté : reconnecte-le dans les réglages.")?;
-        essais.push_back(maintenant);
-        Ok(Some(copie))
+        secours::copie_pour_essai(&travail::prefixe(ligne))
+            .map(Some)
+            .ok_or_else(|| "Le compte de secours n'est plus connecté : reconnecte-le depuis l'extension.".into())
     }
 
     fn cookies_refuses(&self, erreurs: &str) {
@@ -350,218 +538,226 @@ impl Moteur {
         }
     }
 
-    fn telecharger(self: Arc<Self>, cle: u64) {
-        self.telecharger_interne(cle);
-        self.fin_de_tache(cle);
+    /// Un échec de yt-dlp : disque plein → attente du projet ; sinon classement et essai suivant éventuel.
+    fn echec_ytdlp(&self, ctx: &Contexte, erreurs: &str, dossier_travail: &Path) {
+        if recette::disque_plein(erreurs) {
+            let besoin = ctx.ligne.infos.as_ref().and_then(|i| i.taille).map_or(1 << 30, |t| t + t / 5);
+            return self.injoignable(&ctx.projet, "Disque plein : libère de la place, la file reprendra seule.", besoin);
+        }
+        self.cookies_refuses(erreurs);
+        let (m, s) = recette::classer_echec_ytdlp(erreurs, ctx.ligne.essai, secours::connecte());
+        if matches!(s, Suite::EssaiSuivant(_)) {
+            // Les restes d'un essai ne correspondent plus au suivant (format de repli, ou essai avec cookies).
+            travail::effacer_ligne(dossier_travail, &ctx.ligne);
+        }
+        self.echec(ctx, &m, s);
     }
 
-    fn telecharger_interne(&self, cle: u64) {
-        let Some((ligne, _)) = self.ligne_et_dossier(cle) else { return };
-        let Some(projet) = self.projet_de(&ligne) else { return };
-        let Some(dossier_travail) = self.preparer_dossier(&projet) else { return };
-        let outils = self.outils();
-        let Some(ytdlp) = outils.ytdlp.clone() else {
-            return self.echec(&ligne, "yt-dlp est absent : réinstalle YouTube Downloader.", Suite::Definitive);
-        };
-        let cookies = match self.cookies_pour(&ligne) {
-            Ok(c) => c,
-            Err(m) => return self.echec(&ligne, &m, Suite::Definitive),
-        };
-        let chemin_cookies = cookies.as_ref().map(|c| c.chemin().to_path_buf());
-        let url = ligne.video.url();
-        let secours_dispo = secours::connecte();
-
-        // 1. Informations.
-        let mut sortie = String::new();
-        let Some((code, erreurs)) =
-            self.lancer_suivi(cle, &ytdlp, &recette::args_infos(&url, chemin_cookies.as_deref(), outils.node.as_deref()), |l| {
-                sortie.push_str(l);
-                sortie.push('\n');
-            })
-        else {
-            return self.echec(&ligne, "yt-dlp ne démarre pas.", Suite::Definitive);
-        };
-        if !self.toujours(cle, Etape::Informations) {
-            return;
-        }
-        if code != 0 {
-            self.cookies_refuses(&erreurs);
-            let (m, s) = recette::classer_echec_ytdlp(&erreurs, ligne.essai, secours_dispo);
-            return self.echec(&ligne, &m, s);
-        }
-        let infos = match recette::lire_infos(&sortie) {
-            Ok(i) => i,
-            Err(m) => return self.echec(&ligne, &m, Suite::Definitive),
-        };
-        if let Some(t) = infos.taille
-            && !self.assez_de_place(&projet, t + t / 5)
+    fn telecharger(&self, cle: u64, execution: u64) {
+        let Some(ctx) = self.contexte(cle, execution) else { return };
+        let ligne = &ctx.ligne;
+        let Some(dossier_travail) = self.preparer_dossier(&ctx.projet) else { return };
+        if let Some(t) = ligne.infos.as_ref().and_then(|i| i.taille)
+            && !self.assez_de_place(&ctx.projet, t + t / 5)
         {
             return;
         }
-        if self.service.modifier(|m| m.infos_recues(cle, infos)).is_err() {
+        let outils = self.outils();
+        let Some(ytdlp) = outils.ytdlp.clone() else {
+            return self.echec(&ctx, "yt-dlp est absent : réinstalle YouTube Downloader.", Suite::Definitive);
+        };
+        let cookies = match self.cookies_pour(ligne) {
+            Ok(c) => c,
+            Err(m) => return self.echec(&ctx, &m, Suite::Definitive),
+        };
+        let chemin_cookies = cookies.as_ref().map(|c| c.chemin().to_path_buf());
+        let url = ligne.video.url();
+        let node = outils.node.as_deref();
+
+        // 1. Informations.
+        let mut sortie = String::new();
+        let args = recette::args_infos(&url, chemin_cookies.as_deref(), node);
+        let Some((code, erreurs)) = self.lancer_suivi(&ctx, Etape::Informations, &ytdlp, &args, |l| {
+            sortie.push_str(l);
+            sortie.push('\n');
+        }) else {
+            return;
+        };
+        if !self.toujours(cle, execution, Etape::Informations) {
+            return;
+        }
+        if code != 0 {
+            return self.echec_ytdlp(&ctx, &erreurs, &dossier_travail);
+        }
+        let infos = match recette::lire_infos(&sortie) {
+            Ok(i) => i,
+            Err(m) => return self.echec(&ctx, &m, Suite::Definitive),
+        };
+        if let Some(t) = infos.taille
+            && !self.assez_de_place(&ctx.projet, t + t / 5)
+        {
+            return;
+        }
+        if self.rapporter(cle, execution, |m| m.infos_recues(cle, infos)).is_err() {
             return;
         }
 
         // 2. Téléchargement.
-        let modele = dossier_travail.join(format!("{}.source.%(ext)s", travail::prefixe(&ligne)));
+        let modele = dossier_travail.join(format!("{}.source.%(ext)s", travail::prefixe(ligne)));
         let ffmpeg_dossier = outils.ffmpeg.as_ref().and_then(|f| f.parent().map(Path::to_path_buf));
-        let args = recette::args_telechargement(
-            &url,
-            ligne.essai,
-            &modele,
-            chemin_cookies.as_deref(),
-            ffmpeg_dossier.as_deref(),
-            outils.node.as_deref(),
-        );
+        let args = recette::args_telechargement(&url, ligne.essai, &modele, chemin_cookies.as_deref(), ffmpeg_dossier.as_deref(), node);
         let mut fichier: Option<PathBuf> = None;
         let service = Arc::clone(&self.service);
-        let Some((code, erreurs)) = self.lancer_suivi(cle, &ytdlp, &args, |l| {
+        let Some((code, erreurs)) = self.lancer_suivi(&ctx, Etape::Telechargement, &ytdlp, &args, |l| {
             if let Some(p) = recette::progression_ytdlp(l) {
                 service.progression(cle, p);
             } else if !l.starts_with('[') && !l.trim().is_empty() && Path::new(l.trim()).is_absolute() {
                 fichier = Some(PathBuf::from(l.trim()));
             }
         }) else {
-            return self.echec(&ligne, "yt-dlp ne démarre pas.", Suite::Definitive);
+            return;
         };
         drop(cookies);
-        if !self.toujours(cle, Etape::Telechargement) {
+        if !self.toujours(cle, execution, Etape::Telechargement) {
             return;
         }
         if code != 0 {
-            self.cookies_refuses(&erreurs);
-            let (m, s) = recette::classer_echec_ytdlp(&erreurs, ligne.essai, secours_dispo);
-            if s == Suite::EssaiSuivant(2) {
-                // Les .part du premier essai ne correspondent plus au format de repli.
-                travail::effacer_ligne(&dossier_travail, &ligne);
-            }
-            return self.echec(&ligne, &m, s);
+            return self.echec_ytdlp(&ctx, &erreurs, &dossier_travail);
         }
-        let dans_le_travail = fichier.as_ref().is_some_and(|f| f.starts_with(&dossier_travail) && f.is_file());
-        if !dans_le_travail {
-            return self.echec(&ligne, "yt-dlp a terminé sans fichier lisible.", Suite::Definitive);
-        }
+        // La source est le fichier que yt-dlp a nommé, dans le dossier de travail, et rien d'autre.
+        let prefixe_source = format!("{}.source.", travail::prefixe(ligne));
+        let nom_source = fichier
+            .filter(|f| f.is_file())
+            .filter(|f| f.parent().is_some_and(|d| d.as_os_str().eq_ignore_ascii_case(dossier_travail.as_os_str())))
+            .and_then(|f| f.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .filter(|n| n.starts_with(&prefixe_source));
+        let Some(nom_source) = nom_source else {
+            return self.echec(&ctx, "yt-dlp a terminé sans fichier lisible.", Suite::Retelecharger);
+        };
+        // Les restes (image seule d'un essai précédent, fragments) partent : ils ne seront jamais pris pour la source.
+        travail::effacer_ligne_sauf(&dossier_travail, ligne, Some(&nom_source));
         journal::ecrire("moteur", &format!("vidéo {cle} téléchargée"));
-        let _ = self.service.modifier(|m| m.telechargement_fini(cle));
+        let _ = self.rapporter(cle, execution, |m| {
+            m.telechargement_fini(cle)?;
+            if let Some(l) = m.lignes.iter_mut().find(|l| l.cle == cle) {
+                l.source = Some(nom_source);
+            }
+            Ok(())
+        });
     }
 
-    /// La vidéo est-elle toujours à l'étape attendue (pas mise en pause, annulée ou retirée entre-temps) ?
-    fn toujours(&self, cle: u64, etape: Etape) -> bool {
-        self.service.lire(|m| m.ligne(cle).is_some_and(|l| l.etape == etape))
-    }
-
-    fn preparer(self: Arc<Self>, cle: u64) {
-        self.preparer_interne(cle);
-        self.fin_de_tache(cle);
-    }
-
-    fn source(dossier_travail: &Path, ligne: &Ligne) -> Option<PathBuf> {
-        let p = format!("{}.source.", travail::prefixe(ligne));
-        std::fs::read_dir(dossier_travail).ok()?.flatten().map(|e| e.path()).find(|f| {
-            let n = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            n.starts_with(&p) && !n.ends_with(".part") && !n.ends_with(".ytdl") && !n.contains(".part-Frag")
-        })
-    }
-
-    fn preparer_interne(&self, cle: u64) {
-        let Some((ligne, _)) = self.ligne_et_dossier(cle) else { return };
-        let Some(projet) = self.projet_de(&ligne) else { return };
-        let Some(dossier_travail) = self.preparer_dossier(&projet) else { return };
+    fn preparer(&self, cle: u64, execution: u64) {
+        let Some(ctx) = self.contexte(cle, execution) else { return };
+        let ligne = &ctx.ligne;
+        let Some(dossier_travail) = self.preparer_dossier(&ctx.projet) else { return };
         let outils = self.outils();
         let (Some(ffmpeg), Some(ffprobe)) = (outils.ffmpeg.clone(), outils.ffprobe.clone()) else {
-            return self.echec(&ligne, "ffmpeg ou ffprobe introuvable : installe ffmpeg (WinGet).", Suite::Definitive);
+            return self.echec(&ctx, "ffmpeg ou ffprobe introuvable : installe ffmpeg (WinGet).", Suite::Definitive);
         };
-        let Some(source) = Self::source(&dossier_travail, &ligne) else {
-            // La source a disparu : il faut retélécharger.
-            let _ = self.service.modifier(|m| m.echec(cle, "Fichier téléchargé introuvable.", Suite::Definitive));
-            return;
+        let source = ligne.source.as_ref().map(|n| dossier_travail.join(n)).filter(|s| s.is_file());
+        let Some(source) = source else {
+            return self.echec(&ctx, "Fichier téléchargé introuvable : « Réessayer » le retéléchargera.", Suite::Retelecharger);
         };
         let taille = std::fs::metadata(&source).map(|m| m.len()).unwrap_or(0);
-        if !self.assez_de_place(&projet, taille) {
+        if !self.assez_de_place(&ctx.projet, taille) {
             return;
         }
 
-        // Ce que contient la source.
-        let sonde = processus::executer(
-            &ffprobe,
-            &["-v", "error", "-show_entries", "stream=codec_type,codec_name,pix_fmt", "-of", "json"]
+        // Ce que contient la source (ffprobe, inscrit et arrêtable comme les autres).
+        let mut json = String::new();
+        let mut args: Vec<String> =
+            ["-v", "error", "-show_entries", "stream=codec_type,codec_name,pix_fmt:format=duration", "-of", "json"]
                 .map(String::from)
-                .into_iter()
-                .chain([source.to_string_lossy().into_owned()])
-                .collect::<Vec<_>>(),
-        );
-        let flux: serde_json::Value = match sonde {
-            Ok((0, s, _)) => serde_json::from_str(&s).unwrap_or_default(),
-            _ => return self.echec(&ligne, "Le fichier téléchargé est illisible.", Suite::Definitive),
+                .to_vec();
+        args.push(source.to_string_lossy().into_owned());
+        let Some((code, _)) = self.lancer_suivi(&ctx, Etape::Preparation, &ffprobe, &args, |l| {
+            json.push_str(l);
+            json.push('\n');
+        }) else {
+            return;
         };
-        let trouver = |t: &str| {
-            flux["streams"].as_array().and_then(|a| a.iter().find(|s| s["codec_type"] == t)).cloned()
-        };
+        let flux: serde_json::Value = serde_json::from_str(&json).unwrap_or_default();
+        if code != 0 || flux["streams"].as_array().is_none() {
+            return self.echec(&ctx, "Le fichier téléchargé est illisible : « Réessayer » le retéléchargera.", Suite::Retelecharger);
+        }
+        let trouver = |t: &str| flux["streams"].as_array().and_then(|a| a.iter().find(|s| s["codec_type"] == t)).cloned();
         let Some(image) = trouver("video") else {
-            return self.echec(&ligne, "Le fichier téléchargé ne contient pas d'image.", Suite::Definitive);
+            return self.echec(&ctx, "Le fichier téléchargé ne contient pas d'image.", Suite::Retelecharger);
         };
         let son = trouver("audio").and_then(|s| s["codec_name"].as_str().map(str::to_string));
+        let duree_source = flux["format"]["duration"].as_str().and_then(|d| d.parse::<f64>().ok());
         let plan = recette::plan_image(image["codec_name"].as_str().unwrap_or(""), image["pix_fmt"].as_str().unwrap_or(""));
         if !plan.copie && outils.sans_nvenc {
-            return self.echec(&ligne, "Ce ffmpeg ne sait pas encoder avec la carte graphique (hevc_nvenc).", Suite::Definitive);
+            return self.echec(&ctx, "Ce ffmpeg ne sait pas encoder avec la carte graphique (hevc_nvenc).", Suite::Definitive);
         }
 
         // Préparation.
-        let sortie = dossier_travail.join(format!("{}.mp4", travail::prefixe(&ligne)));
+        let sortie = dossier_travail.join(format!("{}.mp4", travail::prefixe(ligne)));
         let _ = travail::supprimer_avec_reessais(&sortie);
-        let duree = ligne.infos.as_ref().and_then(|i| i.duree);
+        let duree = ligne.infos.as_ref().and_then(|i| i.duree).or(duree_source);
         let service = Arc::clone(&self.service);
         let Some((code, erreurs)) =
-            self.lancer_suivi(cle, &ffmpeg, &recette::args_ffmpeg(&source, &sortie, plan, son.as_deref()), |l| {
+            self.lancer_suivi(&ctx, Etape::Preparation, &ffmpeg, &recette::args_ffmpeg(&source, &sortie, plan, son.as_deref()), |l| {
                 if let Some(p) = recette::progression_ffmpeg(l, duree) {
                     service.progression(cle, p);
                 }
             })
         else {
-            return self.echec(&ligne, "ffmpeg ne démarre pas.", Suite::Definitive);
+            let _ = travail::supprimer_avec_reessais(&sortie);
+            return;
         };
-        if !self.toujours(cle, Etape::Preparation) {
+        if !self.toujours(cle, execution, Etape::Preparation) {
             let _ = travail::supprimer_avec_reessais(&sortie);
             return;
         }
         if code != 0 {
             let _ = travail::supprimer_avec_reessais(&sortie);
+            if recette::disque_plein(&erreurs) {
+                return self.injoignable(&ctx.projet, "Disque plein : libère de la place, la file reprendra seule.", taille);
+            }
             if recette::nvenc_indisponible(&erreurs) {
                 let m = format!("Carte graphique occupée — nouvel essai à {}", heure_dans(ATTENTE_NVENC));
-                return self.echec(&ligne, &m, Suite::PlusTard(maintenant() + ATTENTE_NVENC));
+                return self.echec(&ctx, &m, Suite::PlusTard(maintenant() + ATTENTE_NVENC));
             }
             let derniere = erreurs.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("voir le journal");
-            return self.echec(&ligne, &format!("La préparation a échoué : {}", derniere.trim()), Suite::Definitive);
+            return self.echec(&ctx, &format!("La préparation a échoué : {}", derniere.trim()), Suite::Definitive);
         }
-        if self.service.modifier(|m| m.preparation_finie(cle)).is_err() {
+        if self.rapporter(cle, execution, |m| m.preparation_finie(cle)).is_err() {
+            let _ = travail::supprimer_avec_reessais(&sortie);
             return;
         }
 
-        // Vérification : ffprobe relit le .mp4 final ; un code 0 ne suffit pas.
-        let relue = processus::executer(
-            &ffprobe,
-            &["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0"]
-                .map(String::from)
-                .into_iter()
-                .chain([sortie.to_string_lossy().into_owned()])
-                .collect::<Vec<_>>(),
-        )
-        .ok()
-        .and_then(|(c, s, _)| (c == 0).then(|| s.trim().parse::<f64>().ok()).flatten())
-        .unwrap_or(0.0);
-        let taille_finale = std::fs::metadata(&sortie).map(|m| m.len()).unwrap_or(0);
-        if taille_finale < 1000 || !recette::duree_conforme(duree, relue) {
+        // Vérification : ffprobe relit le .mp4 final ; un code 0 ne suffit pas. Durée à 2 s près, et le son présent si
+        // la source en avait.
+        let mut relu = String::new();
+        let mut args: Vec<String> =
+            ["-v", "error", "-show_entries", "stream=codec_type:format=duration", "-of", "json"].map(String::from).to_vec();
+        args.push(sortie.to_string_lossy().into_owned());
+        let lu = self.lancer_suivi(&ctx, Etape::Verification, &ffprobe, &args, |l| {
+            relu.push_str(l);
+            relu.push('\n');
+        });
+        if lu.is_none() || !self.toujours(cle, execution, Etape::Verification) {
             let _ = travail::supprimer_avec_reessais(&sortie);
-            return self.echec(&ligne, "Fichier final incomplet (durée ou taille incorrecte).", Suite::Definitive);
+            return;
+        }
+        let v: serde_json::Value = serde_json::from_str(&relu).unwrap_or_default();
+        let duree_relue = v["format"]["duration"].as_str().and_then(|d| d.parse::<f64>().ok()).unwrap_or(0.0);
+        let a_le_son = v["streams"].as_array().is_some_and(|a| a.iter().any(|s| s["codec_type"] == "audio"));
+        let taille_finale = std::fs::metadata(&sortie).map(|m| m.len()).unwrap_or(0);
+        if taille_finale < 1000 || !recette::duree_conforme(duree, duree_relue) || (son.is_some() && !a_le_son) {
+            let _ = travail::supprimer_avec_reessais(&sortie);
+            return self.echec(&ctx, "Fichier final incomplet (durée, son ou taille incorrects).", Suite::Definitive);
         }
 
         // Rangement sans écrasement : le nom prévu est écrit dans la mémoire AVANT le renommage.
         let titre = ligne.infos.as_ref().map(|i| i.titre.clone()).unwrap_or_default();
-        let dossier = PathBuf::from(&projet.dossier);
+        let dossier = PathBuf::from(&ctx.projet.dossier);
         let base = noms::nom_de_base(&titre, &ligne.video, &dossier, "mp4");
         let mut range = false;
         for nom in noms::candidats(&base, "mp4") {
-            if self.service.modifier(|m| m.nom_final_prevu(cle, &nom)).is_err() {
+            if self.rapporter(cle, execution, |m| m.nom_final_prevu(cle, &nom)).is_err() {
+                let _ = travail::supprimer_avec_reessais(&sortie);
                 return;
             }
             match disque::deplacer_sans_ecraser(&sortie, &dossier.join(&nom)) {
@@ -571,34 +767,44 @@ impl Moteur {
                 }
                 Deplacement::NomPris => continue,
                 Deplacement::Echec(e) => {
-                    return self.echec(&ligne, &format!("Rangement impossible ({e})"), Suite::Definitive);
+                    return self.echec(&ctx, &format!("Rangement impossible ({e})"), Suite::Definitive);
                 }
             }
         }
         if !range {
-            return self.echec(&ligne, "Rangement impossible : trop de fichiers portent déjà ce nom.", Suite::Definitive);
+            return self.echec(&ctx, "Rangement impossible : trop de fichiers portent déjà ce nom.", Suite::Definitive);
         }
-        let _ = self.service.modifier(|m| m.rangee(cle, maintenant()));
-        let b = travail::effacer_ligne(&dossier_travail, &ligne);
+        if self.rapporter(cle, execution, |m| m.rangee(cle, maintenant())).is_err() {
+            // Annulée ou retirée pendant le renommage : le fichier est dans le projet (le logiciel n'efface jamais
+            // une vidéo rangée), mais il n'est pas compté.
+            journal::ecrire("moteur", &format!("vidéo {cle} rangée après son annulation : fichier gardé, hors de la liste"));
+            return;
+        }
+        let b = travail::effacer_ligne(&dossier_travail, ligne);
         if !b.echecs.is_empty() {
             journal::ecrire("moteur", &format!("source non effacée : {}", b.echecs.join(", ")));
         }
         journal::ecrire("moteur", &format!("vidéo {cle} rangée"));
-        (self.sur_evenement)(Evenement::Rangee { titre, projet: projet.nom.clone() });
+        (self.sur_evenement)(Evenement::Rangee { titre, projet: ctx.projet.nom.clone() });
     }
 }
 
 /// Au démarrage, après le verrou : reconnaît les rangements faits juste avant une coupure, puis balaye les dossiers
-/// de travail (seulement les fichiers qu'aucune ligne ne référence, et les copies de cookies — G13).
+/// de travail (seulement les fichiers qu'aucune ligne ne référence — G13). Les accès au disque se font hors du verrou.
 pub fn remettre_d_aplomb(service: &Service) {
-    service.modifier(|m| {
-        let dossiers: HashMap<String, PathBuf> = m.projets.iter().map(|p| (p.id.clone(), PathBuf::from(&p.dossier))).collect();
-        m.apres_redemarrage(maintenant(), |l| {
-            let Some(d) = dossiers.get(&l.projet) else { return false };
-            let Some(nom) = &l.nom_final else { return false };
-            d.join(nom).is_file() && !travail::dossier_travail(d).join(format!("{}.mp4", travail::prefixe(l))).exists()
-        });
+    let verifs: Vec<(u64, PathBuf, PathBuf)> = service.lire(|m| {
+        m.lignes
+            .iter()
+            .filter(|l| l.etape == Etape::Verification && l.nom_final.is_some())
+            .filter_map(|l| {
+                let d = PathBuf::from(&m.projet(&l.projet)?.dossier);
+                let nom = l.nom_final.clone()?;
+                Some((l.cle, d.join(nom), travail::dossier_travail(&d).join(format!("{}.mp4", travail::prefixe(l)))))
+            })
+            .collect()
     });
+    let ranges: Vec<u64> = verifs.into_iter().filter(|(_, f, t)| f.is_file() && !t.exists()).map(|(c, _, _)| c).collect();
+    service.modifier(|m| m.apres_redemarrage(maintenant(), |l| ranges.contains(&l.cle)));
     let projets: Vec<(String, PathBuf)> = service.lire(|m| m.projets.iter().map(|p| (p.id.clone(), PathBuf::from(&p.dossier))).collect());
     for (id, dossier) in projets {
         let refs = service.lire(|m| m.prefixes_references(&id));

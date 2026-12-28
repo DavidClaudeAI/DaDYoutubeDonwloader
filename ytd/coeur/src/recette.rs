@@ -39,11 +39,14 @@ fn texte(p: &Path) -> String {
 fn communs(cookies: Option<&Path>, ffmpeg_dossier: Option<&Path>, node: Option<&Path>) -> Vec<String> {
     // Node en chemin complet quand il est connu : yt-dlp ne le cherche alors pas lui-même (pas de programme posé
     // dans un dossier relatif du PATH).
-    let runtime = match node {
-        Some(n) => format!("node:{}", texte(n)),
-        None => "node".into(),
-    };
-    let mut a: Vec<String> = vec!["--js-runtimes".into(), runtime];
+    // `--ignore-config` d'abord : aucun fichier de configuration de yt-dlp sur le PC ne peut changer la recette (un
+    // `--cookies-from-browser` y ferait lire le compte principal, contre D1 ; revue n° 2).
+    let mut a: Vec<String> = vec!["--ignore-config".into()];
+    match node {
+        // Avec Node connu : les autres moteurs (deno, actif par défaut) sont coupés, seul ce Node sert.
+        Some(n) => a.extend(["--no-js-runtimes".into(), "--js-runtimes".into(), format!("node:{}", texte(n))]),
+        None => a.extend(["--js-runtimes".into(), "node".into()]),
+    }
     if let Some(c) = cookies {
         a.extend(["--cookies".into(), texte(c)]);
     }
@@ -219,6 +222,13 @@ pub fn args_ffmpeg(source: &Path, sortie: &Path, plan: PlanImage, son: Option<&s
     a
 }
 
+/// Le disque s'est rempli pendant l'écriture (yt-dlp ou ffmpeg) : le projet attend de la place, sans erreur.
+pub fn disque_plein(sortie_erreur: &str) -> bool {
+    let e = sortie_erreur.to_lowercase();
+    e.contains("no space left on device") || e.contains("errno 28") || e.contains("not enough space")
+        || e.contains("espace insuffisant") || e.contains("[winerror 112]")
+}
+
 /// La carte graphique a-t-elle refusé l'encodage (pilote, sessions occupées par Resolve) ? → décision D3.
 pub fn nvenc_indisponible(sortie_erreur: &str) -> bool {
     let e = sortie_erreur.to_lowercase();
@@ -256,7 +266,7 @@ mod tests {
         assert_eq!(
             a,
             [
-                "--js-runtimes", "node", "--ffmpeg-location", r"C:\ff\bin", "--encoding", "utf-8", "--no-playlist",
+                "--ignore-config", "--js-runtimes", "node", "--ffmpeg-location", r"C:\ff\bin", "--encoding", "utf-8", "--no-playlist",
                 "--sleep-requests", "1",
                 "-f", "bv*[height<=2160][dynamic_range=SDR]+ba/bv*[height<=2160]+ba/b[height<=2160]/b",
                 "--merge-output-format", "mkv", "--fixup", "detect_or_warn", "--newline", "--progress",
@@ -287,7 +297,7 @@ mod tests {
     #[test]
     fn g11_ecart_nomme_node_en_chemin_complet() {
         let a = args_infos(URL, None, Some(Path::new(r"C:\Program Files\nodejs\node.exe")));
-        assert_eq!(&a[..2], ["--js-runtimes", r"node:C:\Program Files\nodejs\node.exe"]);
+        assert_eq!(&a[..4], ["--ignore-config", "--no-js-runtimes", "--js-runtimes", r"node:C:\Program Files\nodejs\node.exe"]);
     }
 
     #[test]
@@ -310,7 +320,7 @@ mod tests {
     fn g11_recette_des_infos_figee() {
         assert_eq!(
             args_infos(URL, None, None),
-            ["--js-runtimes", "node", "--encoding", "utf-8", "--no-playlist", "--print", CHAMPS_INFOS, "--skip-download", "--", URL]
+            ["--ignore-config", "--js-runtimes", "node", "--encoding", "utf-8", "--no-playlist", "--print", CHAMPS_INFOS, "--skip-download", "--", URL]
         );
     }
 
@@ -386,6 +396,19 @@ mod tests {
         assert!(nvenc_indisponible("[hevc_nvenc @ 0x1] OpenEncodeSessionEx failed: out of memory (10)"));
         assert!(nvenc_indisponible("[hevc_nvenc @ 0x1] No capable devices found"));
         assert!(!nvenc_indisponible("Invalid data found when processing input"));
+    }
+
+    #[test]
+    fn g11_ecart_nomme_configuration_ignoree() {
+        assert_eq!(args_infos(URL, None, None)[0], "--ignore-config");
+        assert_eq!(args_telechargement(URL, 3, Path::new("o"), None, None, None)[0], "--ignore-config");
+    }
+
+    #[test]
+    fn disque_plein_reconnu() {
+        assert!(disque_plein("ERROR: unable to write data: [Errno 28] No space left on device"));
+        assert!(disque_plein("av_interleaved_write_frame(): No space left on device"));
+        assert!(!disque_plein("HTTP Error 403"));
     }
 
     #[test]

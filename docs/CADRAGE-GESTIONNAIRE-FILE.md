@@ -263,9 +263,12 @@ heure » sont remplacées par §12, D1) :
 - L'extension envoie une **liste structurée** (domaine, nom, valeur, chemin, `secure`, `httpOnly`, expiration,
   `hostOnly`) ; le logiciel valide chaque champ (refuse tabulations et retours à la ligne) et écrit lui-même le fichier
   au format de yt-dlp.
-- **Pas de fichier de cookies permanent** : le logiciel les garde en mémoire. Chaque essai qui en a besoin reçoit une
-  copie dans `.ytd-en-cours` (yt-dlp réécrit le fichier qu'on lui donne), **effacée sur tous les chemins** :
-  succès, échec, annulation ; et balayée au démarrage en cas de plantage. Les cookies sont **demandés au moment du
+- Chaque essai qui en a besoin reçoit une copie en clair (yt-dlp réécrit le fichier qu'on lui donne), **effacée sur
+  tous les chemins** : succès, échec, annulation, panique, « Quitter » ; et balayée au démarrage. **Mise à jour du
+  lot 3 (revue automatique)** : cette copie est dans `%LOCALAPPDATA%\YTD\cookies-essai` (profil Windows de David),
+  **plus dans `.ytd-en-cours`**, qui peut être sur un disque partagé ou externe ; créée de façon exclusive. Le plafond
+  de 3 essais par heure est gardé dans la mémoire (il survit à un redémarrage). La copie réécrite par yt-dlp est jetée :
+  les cookies gardés ne sont pas « tournés » (à revoir avec David selon l'essai ⑪). Les cookies sont **demandés au moment du
   besoin** à l'extension, par la connexion que tient le service worker : jamais d'envoi à chaque ajout.
 - Le logiciel ne lance jamais d'essai avec des cookies de plus d'une heure : il en redemande des frais.
 - Plafond : 3 essais avec cookies par heure au plus, tous projets confondus.

@@ -106,6 +106,12 @@ pub fn balayer(dossier_travail: &Path, references: &HashSet<String>) -> Balayage
 
 /// Efface tous les fichiers de travail d'une ligne (annulation, retrait). Mêmes précautions que [`balayer`].
 pub fn effacer_ligne(dossier_travail: &Path, ligne: &Ligne) -> Balayage {
+    effacer_ligne_sauf(dossier_travail, ligne, None)
+}
+
+/// Comme [`effacer_ligne`], en gardant un fichier (la source rendue par yt-dlp : les restes d'un essai précédent, comme
+/// une image seule, ne doivent jamais être pris pour la source — revue n° 2).
+pub fn effacer_ligne_sauf(dossier_travail: &Path, ligne: &Ligne, garder: Option<&str>) -> Balayage {
     let mut b = Balayage::default();
     match fs::symlink_metadata(dossier_travail) {
         Ok(m) if m.is_dir() && !est_un_lien(&m) => {}
@@ -116,7 +122,7 @@ pub fn effacer_ligne(dossier_travail: &Path, ligne: &Ligne) -> Balayage {
     let cookies = format!("{PREFIXE_COOKIES}{}.", prefixe(ligne));
     for e in entrees.flatten() {
         let nom = e.file_name().to_string_lossy().into_owned();
-        if !(nom.starts_with(&p) || nom.starts_with(&cookies)) {
+        if !(nom.starts_with(&p) || nom.starts_with(&cookies)) || garder.is_some_and(|g| g.eq_ignore_ascii_case(&nom)) {
             continue;
         }
         let Ok(m) = fs::symlink_metadata(e.path()) else { continue };
@@ -228,6 +234,22 @@ mod tests {
         b.effaces.sort();
         assert_eq!(b.effaces, ["aaaaaaaaaaa-1.mp4", "aaaaaaaaaaa-1.source.webm.part"]);
         assert!(d.join("bbbbbbbbbbb-2.mp4").exists());
+    }
+
+    #[test]
+    fn effacer_en_gardant_la_vraie_source() {
+        let t = Temp::nouveau("sauf");
+        let d = t.0.join(DOSSIER_TRAVAIL);
+        fs::create_dir_all(&d).expect("dossier");
+        ecrire(&d, "aaaaaaaaaaa-1.source.f401.mp4");
+        ecrire(&d, "aaaaaaaaaaa-1.source.mkv");
+        let mut m = Memoire::default();
+        let p = m.creer_projet("P", Some(r"D:\P"), 0, |_| Ok(())).expect("p");
+        m.ajouter(crate::video_id::VideoId::nouveau("aaaaaaaaaaa").expect("id"), &p, false, 0).expect("ajout");
+        let l = m.ligne(1).expect("ligne").clone();
+        let b = effacer_ligne_sauf(&d, &l, Some("aaaaaaaaaaa-1.source.mkv"));
+        assert_eq!(b.effaces, ["aaaaaaaaaaa-1.source.f401.mp4"]);
+        assert!(d.join("aaaaaaaaaaa-1.source.mkv").exists());
     }
 
     #[test]

@@ -57,6 +57,8 @@ impl Arreteur {
 pub struct Processus {
     job: Arc<Job>,
     processus: HANDLE,
+    /// Fil principal, gardé tant que le programme est suspendu (voir [`Processus::lancer_suspendu`]).
+    fil: Option<HANDLE>,
     pub sortie: Option<File>,
     pub erreurs: Option<File>,
 }
@@ -65,6 +67,11 @@ unsafe impl Send for Processus {}
 impl Drop for Processus {
     fn drop(&mut self) {
         unsafe {
+            if let Some(f) = self.fil.take() {
+                // Jamais relancé : on ne le laisse pas en suspens.
+                let _ = TerminateJobObject(self.job.0, 1);
+                let _ = CloseHandle(f);
+            }
             let _ = CloseHandle(self.processus);
         }
     }
@@ -126,7 +133,26 @@ fn tuyau(heritable: &SECURITY_ATTRIBUTES) -> io::Result<(HANDLE, HANDLE)> {
 }
 
 impl Processus {
+    /// Lance et relance aussitôt.
     pub fn lancer(exe: &Path, args: &[String]) -> io::Result<Processus> {
+        let mut p = Processus::lancer_suspendu(exe, args)?;
+        p.relancer();
+        Ok(p)
+    }
+
+    /// Relance un programme créé suspendu.
+    pub fn relancer(&mut self) {
+        if let Some(f) = self.fil.take() {
+            unsafe {
+                ResumeThread(f);
+                let _ = CloseHandle(f);
+            }
+        }
+    }
+
+    /// Crée le programme **suspendu**, déjà dans son job : le moteur peut inscrire l'arrêt et revérifier l'état de la
+    /// vidéo avant de le relancer (revue n° 2 : une pause demandée pendant ce temps est entendue).
+    pub fn lancer_suspendu(exe: &Path, args: &[String]) -> io::Result<Processus> {
         let _garde = verrou_lancement().lock().unwrap_or_else(|e| e.into_inner());
         unsafe {
             let job = CreateJobObjectW(None, None).map_err(io::Error::other)?;
@@ -201,11 +227,10 @@ impl Processus {
                 let _ = CloseHandle(erreurs_lues);
                 return Err(io::Error::other(e));
             }
-            ResumeThread(infos.hThread);
-            let _ = CloseHandle(infos.hThread);
             Ok(Processus {
                 job,
                 processus: infos.hProcess,
+                fil: Some(infos.hThread),
                 sortie: Some(File::from_raw_handle(sortie_lue.0)),
                 erreurs: Some(File::from_raw_handle(erreurs_lues.0)),
             })
@@ -229,10 +254,18 @@ impl Processus {
     }
 }
 
-/// Lance, lit tout, attend : pour les petits programmes (ffprobe, `--version`). Rend (code, sortie, erreurs).
-pub fn executer(exe: &Path, args: &[String]) -> io::Result<(u32, String, String)> {
+/// Lance, lit tout, attend : pour les petits programmes (`--version`, `-encoders`, `-U`). Rend (code, sortie,
+/// erreurs). Arrêté au bout de `secondes` : un programme bloqué ne gèle jamais le moteur (revue n° 2).
+pub fn executer_borne(exe: &Path, args: &[String], secondes: u32) -> io::Result<(u32, String, String)> {
     use std::io::Read;
     let mut p = Processus::lancer(exe, args)?;
+    let arreteur = p.arreteur();
+    let (fini, signal) = std::sync::mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        if signal.recv_timeout(std::time::Duration::from_secs(u64::from(secondes))).is_err() {
+            arreteur.arreter();
+        }
+    });
     let mut erreurs = p.erreurs.take();
     let fil = std::thread::spawn(move || {
         let mut t = String::new();
@@ -248,6 +281,7 @@ pub fn executer(exe: &Path, args: &[String]) -> io::Result<(u32, String, String)
         let _ = s.read_to_end(&mut sortie);
     }
     let code = p.attendre()?;
+    let _ = fini.send(());
     let erreurs = fil.join().unwrap_or_default();
     Ok((code, String::from_utf8_lossy(&sortie).into_owned(), erreurs))
 }
@@ -279,11 +313,26 @@ mod tests {
     }
 
     #[test]
+    fn executer_borne_arrete_un_programme_bloque() {
+        let debut = Instant::now();
+        let (code, _, _) = executer_borne(&cmd(), &["/C".into(), "ping".into(), "-n".into(), "30".into(), "127.0.0.1".into()], 1)
+            .expect("lancé");
+        assert_ne!(code, 0);
+        assert!(debut.elapsed() < Duration::from_secs(10), "arrêté au bout d'une seconde");
+    }
+
+    #[test]
+    fn un_programme_suspendu_jamais_relance_est_arrete() {
+        let p = Processus::lancer_suspendu(&cmd(), &["/C".into(), "echo".into(), "x".into()]).expect("suspendu");
+        drop(p); // ne doit ni bloquer ni laisser de processus
+    }
+
+    #[test]
     fn executer_rend_code_et_sorties_avec_accents_et_espaces() {
-        let (code, sortie, _) = executer(&cmd(), &["/C".into(), "echo".into(), "bonjour".into()]).expect("cmd");
+        let (code, sortie, _) = executer_borne(&cmd(), &["/C".into(), "echo".into(), "bonjour".into()], 30).expect("cmd");
         assert_eq!(code, 0);
         assert_eq!(sortie.trim(), "bonjour");
-        let (code, _, _) = executer(&cmd(), &["/C".into(), "exit".into(), "3".into()]).expect("cmd");
+        let (code, _, _) = executer_borne(&cmd(), &["/C".into(), "exit".into(), "3".into()], 30).expect("cmd");
         assert_eq!(code, 3);
     }
 

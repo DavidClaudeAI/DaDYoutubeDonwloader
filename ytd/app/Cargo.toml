@@ -11,6 +11,11 @@ publish.workspace = true
 name = "ytd"
 path = "src/main.rs"
 
+# Faux yt-dlp/ffmpeg/ffprobe des tests du moteur : jamais installé.
+[[bin]]
+name = "ytd-faux-outil"
+path = "src/bin/faux_outil.rs"
+
 [dependencies]
 ytd-coeur = { path = "../coeur" }
 serde_json = "1"

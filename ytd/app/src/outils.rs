@@ -40,7 +40,7 @@ fn candidats_dans(path: &std::ffi::OsStr, nom: &str) -> Vec<PathBuf> {
 }
 
 fn a_nvenc(ffmpeg: &Path) -> bool {
-    processus::executer(ffmpeg, &["-hide_banner".into(), "-encoders".into()])
+    processus::executer_borne(ffmpeg, &["-hide_banner".into(), "-encoders".into()], 30)
         .map(|(_, sortie, _)| sortie.contains("hevc_nvenc"))
         .unwrap_or(false)
 }
@@ -72,13 +72,13 @@ impl Outils {
 
     pub fn version_ytdlp(&self) -> Option<String> {
         let y = self.ytdlp.as_ref()?;
-        processus::executer(y, &["--version".into()]).ok().map(|(_, s, _)| s.trim().to_string()).filter(|s| !s.is_empty())
+        processus::executer_borne(y, &["--version".into()], 60).ok().map(|(_, s, _)| s.trim().to_string()).filter(|s| !s.is_empty())
     }
 
     /// Vide le cache de yt-dlp au démarrage, comme `server.js`.
     pub fn vider_cache(&self) {
         if let Some(y) = &self.ytdlp {
-            let _ = processus::executer(y, &["--rm-cache-dir".into()]);
+            let _ = processus::executer_borne(y, &["--rm-cache-dir".into()], 60);
         }
     }
 
@@ -86,18 +86,28 @@ impl Outils {
     /// remplace le fichier sur place), retour à la copie si la nouvelle version ne répond plus.
     pub fn mettre_a_jour_ytdlp(&self) -> Result<String, String> {
         let y = self.ytdlp.as_ref().ok_or("yt-dlp absent")?;
+        // La date est écrite même en cas d'échec : pas de nouvel essai toutes les 5 s (revue n° 2).
+        let _ = std::fs::write(dossier_outils().join("derniere-maj.txt"), crate::service::maintenant().to_string());
+        // On ne sauvegarde qu'une version qui répond : jamais un exécutable cassé par-dessus la bonne copie.
+        if self.version_ytdlp().is_none() {
+            journal::ecrire("moteur", "yt-dlp ne répond pas : pas de mise à jour, copie de sécurité gardée");
+            return Err("yt-dlp ne répond pas".into());
+        }
         let bak = y.with_extension("exe.bak");
         std::fs::copy(y, &bak).map_err(|e| format!("copie de sécurité impossible ({e})"))?;
-        let r = processus::executer(y, &["-U".into()]);
+        // Borné : un `-U` bloqué ne gèle jamais la file.
+        let r = processus::executer_borne(y, &["-U".into()], 300);
         match self.version_ytdlp() {
             Some(v) => {
                 journal::ecrire("moteur", &format!("yt-dlp à jour : {v}"));
-                let _ = std::fs::write(dossier_outils().join("derniere-maj.txt"), crate::service::maintenant().to_string());
                 Ok(v)
             }
             None => {
-                let _ = std::fs::copy(&bak, y);
-                journal::ecrire("moteur", &format!("mise à jour de yt-dlp ratée ({r:?}) : version précédente remise"));
+                let remis = std::fs::copy(&bak, y).is_ok();
+                journal::ecrire(
+                    "moteur",
+                    &format!("mise à jour de yt-dlp ratée ({:?}) : version précédente {}", r.map(|x| x.0), if remis { "remise" } else { "NON remise" }),
+                );
                 Err("la nouvelle version ne répond pas : la précédente a été remise".into())
             }
         }

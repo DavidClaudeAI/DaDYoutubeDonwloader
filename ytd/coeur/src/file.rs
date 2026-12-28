@@ -32,6 +32,8 @@ pub enum Suite {
     Definitive,
     /// Carte graphique occupée (D3) : la vidéo reste téléchargée, nouvel essai à cette heure (secondes Unix).
     PlusTard(u64),
+    /// Le fichier téléchargé est absent ou illisible : erreur, et « Réessayer » repart du téléchargement.
+    Retelecharger,
 }
 
 /// La forme « en attente » d'une étape : où une vidéo reprend quand on la relance.
@@ -94,6 +96,8 @@ impl Memoire {
                     rangee_le: None,
                     prochain_essai_a: None,
                     progression: 0.0,
+                    execution: 0,
+                    source: None,
                 }
             }
         };
@@ -212,12 +216,16 @@ impl Memoire {
             match l.etape {
                 Etape::EnAttente if telechargements < max => {
                     l.etape = Etape::Informations;
+                    l.execution += 1;
+                    l.source = None;
                     l.progression = 0.0;
                     telechargements += 1;
                     actions.push(Action::Telecharger(l.cle));
                 }
                 Etape::Telechargee if !preparation && l.prochain_essai_a.is_none_or(|t| t <= maintenant) => {
                     l.etape = Etape::Preparation;
+                    l.execution += 1;
+                    l.nom_final = None;
                     l.progression = 0.0;
                     l.prochain_essai_a = None;
                     preparation = true;
@@ -284,7 +292,14 @@ impl Memoire {
             return Err(Refus::Impossible("Échec signalé pour une étape quittée."));
         }
         l.progression = 0.0;
+        l.nom_final = None;
         match suite {
+            Suite::Retelecharger => {
+                l.reprendre = Some(Etape::EnAttente);
+                l.etape = Etape::Erreur;
+                l.erreur = Some(message.to_string());
+                l.source = None;
+            }
             Suite::EssaiSuivant(n) if l.etape.occupe_telechargement() && n > l.essai && n <= 3 => {
                 l.etape = Etape::EnAttente;
                 l.essai = n;
@@ -309,6 +324,9 @@ impl Memoire {
         let mut a_arreter = Vec::new();
         for l in self.lignes.iter_mut().filter(|l| l.projet == projet) {
             if l.etape.dans_la_file() && !matches!(l.etape, Etape::EnPause | Etape::ProjetInjoignable) {
+                if l.etape != Etape::Verification {
+                    l.nom_final = None;
+                }
                 if l.etape.active() {
                     a_arreter.push(l.cle);
                 }
@@ -329,16 +347,31 @@ impl Memoire {
         }
     }
 
+    /// Reconnaît un rangement fait juste avant une coupure : **seulement** une vidéo en vérification dont le nom prévu
+    /// est présent sur le disque et le fichier de travail absent (revue n° 2). `projet` : tous, ou un seul (retour
+    /// d'un disque).
+    pub fn reconnaitre_rangements(&mut self, projet: Option<&str>, maintenant: u64, rangee_sur_disque: &dyn Fn(&Ligne) -> bool) {
+        for l in &mut self.lignes {
+            if projet.is_some_and(|p| p != l.projet) {
+                continue;
+            }
+            let en_verification = l.etape == Etape::Verification
+                || (l.etape == Etape::ProjetInjoignable && l.reprendre == Some(Etape::Telechargee) && l.nom_final.is_some());
+            if en_verification && l.nom_final.is_some() && rangee_sur_disque(l) {
+                l.etape = Etape::Rangee;
+                l.reprendre = None;
+                l.rangee_le = Some(maintenant);
+                l.progression = 1.0;
+                l.erreur = None;
+            }
+        }
+    }
+
     /// Remet la file d'aplomb au lancement : rien ne tourne encore. `rangee_sur_disque` dit si le fichier final est
     /// présent et le fichier de travail absent (coupure entre le renommage et l'écriture de l'état : pas de `(2)`).
     pub fn apres_redemarrage(&mut self, maintenant: u64, rangee_sur_disque: impl Fn(&Ligne) -> bool) {
+        self.reconnaitre_rangements(None, maintenant, &rangee_sur_disque);
         for l in &mut self.lignes {
-            if l.nom_final.is_some() && l.etape.dans_la_file() && l.etape != Etape::EnPause && rangee_sur_disque(l) {
-                l.etape = Etape::Rangee;
-                l.rangee_le = Some(maintenant);
-                l.progression = 1.0;
-                continue;
-            }
             if l.etape.active() {
                 l.etape = forme_attente(l.etape);
                 l.progression = 0.0;
@@ -604,6 +637,66 @@ mod tests {
         m.nom_final_prevu(1, "Titre.mp4").expect("nom");
         m.apres_redemarrage(99, |_| false);
         assert_eq!(m.ligne(1).expect("1").etape, Etape::Telechargee);
+    }
+
+    #[test]
+    fn chaque_depart_change_d_execution_et_oublie_le_nom_prevu() {
+        let (mut m, p) = memoire();
+        let c = cle(m.ajouter(vid(1), &p, false, 0).expect("ajout"));
+        m.demarrer_suivantes(0);
+        let e1 = m.ligne(c).expect("l").execution;
+        m.pause(c).expect("pause");
+        m.reprendre(c).expect("reprise");
+        m.demarrer_suivantes(0);
+        assert!(m.ligne(c).expect("l").execution > e1);
+        m.infos_recues(c, Infos::default()).expect("infos");
+        m.telechargement_fini(c).expect("dl");
+        m.demarrer_suivantes(0);
+        m.preparation_finie(c).expect("prép");
+        m.nom_final_prevu(c, "X.mp4").expect("nom");
+        m.echec(c, "rangement impossible", Suite::Definitive).expect("échec");
+        assert_eq!(m.ligne(c).expect("l").nom_final, None, "un nom prévu ne survit pas à un échec");
+    }
+
+    #[test]
+    fn redemarrage_ne_reconnait_que_la_verification() {
+        let (mut m, p) = memoire();
+        let c = cle(m.ajouter(vid(1), &p, false, 0).expect("ajout"));
+        m.demarrer_suivantes(0);
+        m.infos_recues(c, Infos::default()).expect("infos");
+        m.telechargement_fini(c).expect("dl");
+        // Une vidéo téléchargée qui porterait un nom prévu (ancien format) n'est pas déclarée rangée.
+        m.lignes[0].nom_final = Some("Fichier de David.mp4".into());
+        m.apres_redemarrage(9, |_| true);
+        assert_eq!(m.ligne(c).expect("l").etape, Etape::Telechargee);
+    }
+
+    #[test]
+    fn retour_du_disque_reconnait_un_rangement_fait_avant_la_coupure() {
+        let (mut m, p) = memoire();
+        let c = cle(m.ajouter(vid(1), &p, false, 0).expect("ajout"));
+        m.demarrer_suivantes(0);
+        m.infos_recues(c, Infos::default()).expect("infos");
+        m.telechargement_fini(c).expect("dl");
+        m.demarrer_suivantes(0);
+        m.preparation_finie(c).expect("prép");
+        m.nom_final_prevu(c, "Titre.mp4").expect("nom");
+        m.projet_injoignable(&p, "disque absent");
+        m.reconnaitre_rangements(Some(&p), 5, &|_| true);
+        assert_eq!(m.ligne(c).expect("l").etape, Etape::Rangee, "pas de doublon (2) au retour du disque");
+    }
+
+    #[test]
+    fn source_illisible_reessayer_repart_du_telechargement() {
+        let (mut m, p) = memoire();
+        let c = cle(m.ajouter(vid(1), &p, false, 0).expect("ajout"));
+        m.demarrer_suivantes(0);
+        m.infos_recues(c, Infos::default()).expect("infos");
+        m.telechargement_fini(c).expect("dl");
+        m.demarrer_suivantes(0);
+        m.echec(c, "source illisible", Suite::Retelecharger).expect("échec");
+        m.reessayer(c).expect("réessayer");
+        assert_eq!(m.ligne(c).expect("l").etape, Etape::EnAttente);
     }
 
     /// G3 : six vidéos à travers pause, reprise, redémarrages et réessais ; jamais plus de N téléchargements ni plus

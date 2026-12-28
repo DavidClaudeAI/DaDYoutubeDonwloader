@@ -55,26 +55,35 @@ impl Service {
     /// Modifie la mémoire puis l'écrit sur disque et régénère les `sources.txt` touchés. Un échec d'écriture est
     /// journalisé : le moteur continue, la mémoire vive fait foi jusqu'à la prochaine écriture réussie.
     pub fn modifier<R>(&self, f: impl FnOnce(&mut Memoire) -> R) -> R {
-        let mut m = self.verrou();
-        let avant = m.clone();
-        let r = f(&mut m);
-        if let Err(e) = m.ecrire(&self.chemin) {
-            journal::ecrire("logiciel", &format!("mémoire non écrite ({e})"));
-        }
-        Self::regenerer_sources(&avant, &m);
+        let (r, a_ecrire) = {
+            let mut m = self.verrou();
+            let avant = m.clone();
+            let r = f(&mut m);
+            if let Err(e) = m.ecrire(&self.chemin) {
+                journal::ecrire("logiciel", &format!("mémoire non écrite ({e})"));
+            }
+            (r, Self::sources_changees(&avant, &m))
+        };
+        // Hors du verrou : un disque de projet endormi ne bloque pas l'extension (revue n° 2).
+        Self::ecrire_sources(a_ecrire);
         r
     }
 
-    /// Réécrit `sources.txt` des projets dont la liste a changé. Un échec ne fait jamais échouer une vidéo (§6.4).
-    fn regenerer_sources(avant: &Memoire, apres: &Memoire) {
-        for p in &apres.projets {
-            let nouvelles = apres.sources(&p.id);
-            if avant.projet(&p.id).is_some() && avant.sources(&p.id) == nouvelles {
-                continue;
-            }
-            let chemin = std::path::Path::new(&p.dossier).join(sources::NOM_FICHIER);
-            if let Err(e) = sources::ecrire_atomique(&chemin, &apres.fichier_sources(&p.id)) {
-                journal::ecrire("logiciel", &format!("sources.txt du projet {} non écrit ({e})", p.id));
+    /// Les `sources.txt` dont la liste a changé : (projet, chemin, contenu).
+    fn sources_changees(avant: &Memoire, apres: &Memoire) -> Vec<(String, PathBuf, String)> {
+        apres
+            .projets
+            .iter()
+            .filter(|p| avant.projet(&p.id).is_none() || avant.sources(&p.id) != apres.sources(&p.id))
+            .map(|p| (p.id.clone(), std::path::Path::new(&p.dossier).join(sources::NOM_FICHIER), apres.fichier_sources(&p.id)))
+            .collect()
+    }
+
+    /// Un échec ne fait jamais échouer une vidéo (cadrage §6.4).
+    fn ecrire_sources(liste: Vec<(String, PathBuf, String)>) {
+        for (id, chemin, contenu) in liste {
+            if let Err(e) = sources::ecrire_atomique(&chemin, &contenu) {
+                journal::ecrire("logiciel", &format!("sources.txt du projet {id} non écrit ({e})"));
             }
         }
     }
@@ -89,7 +98,7 @@ impl Service {
     /// chiffrés) **avant** la réponse ; en cas d'échec, la mémoire revient à l'état d'avant et l'extension reçoit une
     /// erreur claire (revue n° 1, constat 1).
     pub fn traiter_message(&self, octets: &[u8]) -> Vec<u8> {
-        let (reponse, effets) = {
+        let (reponse, effets, sources_a_ecrire) = {
             let mut m = self.verrou();
             let avant = m.clone();
             let mut t = protocole::traiter(&mut m, octets, maintenant(), |d| {
@@ -114,11 +123,13 @@ impl Service {
                 *m = avant;
                 t.reponse = protocole::erreur(id.as_deref(), code, "YouTube Downloader n'a pas pu enregistrer : réessaie.");
                 t.effets.clear();
-            } else if t.a_ecrire {
-                Self::regenerer_sources(&avant, &m);
+                (t.reponse, t.effets, Vec::new())
+            } else {
+                let a = if t.a_ecrire { Self::sources_changees(&avant, &m) } else { Vec::new() };
+                (t.reponse, t.effets, a)
             }
-            (t.reponse, t.effets)
         };
+        Self::ecrire_sources(sources_a_ecrire);
         for e in effets {
             if !matches!(e, Effet::CookiesSecours(_)) {
                 self.signaler(e);

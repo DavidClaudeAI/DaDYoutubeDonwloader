@@ -246,6 +246,8 @@ mod tests {
             rangee_le: None,
             prochain_essai_a: None,
             progression: 0.0,
+            execution: 0,
+            source: None,
         }
     }
 
