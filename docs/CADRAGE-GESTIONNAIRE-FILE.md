@@ -178,7 +178,7 @@ Réponses **fabriquées par le relais** : `logiciel_ferme` (rien n'écoute sur l
   de projet. Les notifications Windows ne sont plus utilisées (l'installeur efface l'identité
   `AppUserModelId` déclarée avant).
 - Dans la fenêtre, **regarder un projet ne le rend pas actif** (bouton « Rendre actif ») ; dans le popup, choisir un
-  projet le rend actif — **à confirmer par David**. « Annuler » n'est plus proposé dans la fenêtre : « Retirer du
+  projet le rend actif — **confirmé par David le 28/12**. « Annuler » n'est plus proposé dans la fenêtre (**confirmé le 28/12**) : « Retirer du
   projet » (avec confirmation) arrête et efface le travail en cours, ou sort une vidéo rangée de la liste sans toucher
   au fichier.
 
@@ -382,7 +382,8 @@ cookies DPAPI), extension `extension`, tableau Slint `tableau`, scripts `install
   par `.part` marche : la pause peut être un arrêt brutal suivi d'une relance. Le PATH est lu en n'acceptant que les
   entrées **absolues**. yt-dlp 2026.12 résout les défis JS avec **deno** s'il le trouve : à noter dans les réglages.
   yt-dlp réécrit le fichier `--cookies` en fin de course : décider en L3 si les cookies remis à jour sont
-  rechiffrés (rotation).
+  rechiffrés (rotation). **Décision de David (28/12) : pas de rotation**, la copie remise à jour par yt-dlp est
+  effacée après chaque essai ; à rouvrir seulement si l'essai ⑪ montre que les cookies expirent trop vite.
 - **L4** : le bouton « Fermer la fenêtre privée » de l'essai n'a pas donné de retour certain (David n'est pas sûr
   qu'elle se soit fermée ; l'erreur était masquée) : la vraie extension journalise l'erreur et la montre.
 - **L5/L6** : notifications par identité `AppUserModelId` déclarée par l'installeur — **remplacées le 28/12 par les
