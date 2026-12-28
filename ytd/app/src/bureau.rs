@@ -1,5 +1,5 @@
-//! Le bureau Windows : presse-papiers, Explorateur, démarrage avec Windows, boîte de question. Les notifications
-//! sont les toasts de YTD (`toasts.rs`, banc du 28/12), plus celles de Windows.
+//! Le bureau Windows : presse-papiers, Explorateur, démarrage avec Windows, alerte de démarrage. Questions et notifications
+//! sont des fenêtres du logiciel (banc du 28/12), plus celles de Windows.
 
 use std::path::Path;
 
@@ -11,7 +11,7 @@ use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegOpenKeyExW,
     RegSetValueExW, REG_OPTION_NON_VOLATILE,
 };
-use windows::Win32::UI::WindowsAndMessaging::{IDYES, MB_ICONQUESTION, MB_YESNO, MessageBoxW};
+use windows::Win32::UI::WindowsAndMessaging::MessageBoxW;
 use windows::core::HSTRING;
 
 use crate::journal;
@@ -84,11 +84,6 @@ pub fn demarrage_windows(actif: bool) -> Result<(), String> {
         let _ = RegCloseKey(cle);
         if res.is_err() { Err(format!("démarrage avec Windows non réglé ({res:?})")) } else { Ok(()) }
     }
-}
-
-/// Question oui / non (« Quitter pendant que la file tourne »).
-pub fn demander(titre: &str, question: &str) -> bool {
-    unsafe { MessageBoxW(None::<HWND>, &HSTRING::from(question), &HSTRING::from(titre), MB_YESNO | MB_ICONQUESTION) == IDYES }
 }
 
 /// Message d'erreur bloquant au démarrage (mémoire illisible, tube pris…) : une panne n'est jamais muette.

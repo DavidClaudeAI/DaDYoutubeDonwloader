@@ -11,7 +11,7 @@ use slint::{ComponentHandle, Image, ModelRc, PhysicalSize, Rgb8Pixel, VecModel};
 mod ui {
     slint::include_modules!();
 }
-use ui::{FenetreNouveauProjet, FenetrePrincipale, FenetreReglages, FenetreSources, FenetreToast, LigneUi, ProjetUi};
+use ui::{FenetreNouveauProjet, FenetrePrincipale, FenetreQuestion, FenetreReglages, FenetreSources, FenetreToast, LigneUi, ProjetUi};
 
 struct Plateforme(Rc<MinimalSoftwareWindow>);
 impl Platform for Plateforme {
@@ -67,6 +67,14 @@ fn main() {
     let fenetre = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(Plateforme(fenetre.clone()))).expect("plateforme");
     match quoi.as_str() {
+        "question" => {
+            let f = FenetreQuestion::new().expect("fenêtre");
+            f.set_question("Retirer cette vidéo du projet ?".into());
+            f.set_detail("Elle sort de la liste et de sources.txt. Le fichier reste dans le dossier du projet.".into());
+            f.set_bouton("Retirer".into());
+            f.show().expect("montrer");
+            return rendre(&fenetre, 440, 150, &sortie);
+        }
         "toast" => {
             let f = FenetreToast::new().expect("fenêtre");
             f.set_titre("✓ 3 vidéos rangées dans Vidéo 18".into());

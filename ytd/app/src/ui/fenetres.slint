@@ -416,6 +416,45 @@ export component FenetreNouveauProjet inherits Window {
     }
 }
 
+// ─── Question (banc du 28/12) : remplace les boîtes de Windows, aux couleurs du logiciel ───
+export component FenetreQuestion inherits Window {
+    title: "YouTube Downloader";
+    icon: @image-url("../../ressources/icone-64.png");
+    width: 440px;
+    background: Couleurs.fond;
+    default-font-family: "Segoe UI";
+    in property <string> question;
+    in property <string> detail;
+    in property <string> bouton: "Retirer";
+    callback oui();
+    callback non();
+    forward-focus: clavier;
+    clavier := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { root.non(); return accept; }
+            if (e.text == Key.Return) { root.oui(); return accept; }
+            reject
+        }
+        VerticalLayout {
+            padding: 22px;
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 12px;
+                Image { source: @image-url("../../ressources/icone-64.png"); width: 28px; height: 28px; image-fit: contain; }
+                Text { text: root.question; color: Couleurs.texte; font-size: 15px; font-weight: 600; wrap: word-wrap; vertical-alignment: center; }
+            }
+            if root.detail != "": Text { text: root.detail; color: Couleurs.discret; font-size: 13px; wrap: word-wrap; }
+            HorizontalLayout {
+                padding-top: 8px;
+                spacing: 8px;
+                alignment: end;
+                Bouton { texte: "Annuler"; clique => { root.non(); } }
+                Bouton { texte: root.bouton; principal: true; clique => { root.oui(); } }
+            }
+        }
+    }
+}
+
 export component FenetreSources inherits Window {
     title: "Sources — YouTube Downloader";
     icon: @image-url("../../ressources/icone-64.png");

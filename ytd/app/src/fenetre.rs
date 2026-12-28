@@ -26,7 +26,7 @@ use crate::{bureau, config, journal, secours};
 mod ui {
     slint::include_modules!();
 }
-use ui::{FenetreNouveauProjet, FenetrePrincipale, FenetreReglages, FenetreSources, FenetreToast, LigneUi, ProjetUi};
+use ui::{FenetreNouveauProjet, FenetrePrincipale, FenetreQuestion, FenetreReglages, FenetreSources, FenetreToast, LigneUi, ProjetUi};
 
 struct Appli {
     service: Arc<Service>,
@@ -35,6 +35,8 @@ struct Appli {
     nouveau: FenetreNouveauProjet,
     sources: FenetreSources,
     reglages: FenetreReglages,
+    question: FenetreQuestion,
+    apres_oui: RefCell<Option<Reponse>>,
     zone: RefCell<Option<Zone>>,
     choisi: RefCell<Option<String>>,
     onglet: Cell<i32>,
@@ -53,6 +55,9 @@ struct Appli {
     minuteur_toasts: Timer,
     prochain_toast: Cell<u64>,
 }
+
+/// Ce qui s'exécute quand David répond « oui » à une question.
+type Reponse = Box<dyn FnOnce(&Rc<Appli>)>;
 
 thread_local! {
     static APPLI: RefCell<Option<Rc<Appli>>> = const { RefCell::new(None) };
@@ -151,6 +156,8 @@ pub fn lancer(service: Arc<Service>, moteur: Arc<Moteur>, au_demarrage: bool) ->
         nouveau: FenetreNouveauProjet::new()?,
         sources: FenetreSources::new()?,
         reglages: FenetreReglages::new()?,
+        question: FenetreQuestion::new()?,
+        apres_oui: RefCell::new(None),
         zone: RefCell::new(None),
         choisi: RefCell::new(None),
         onglet: Cell::new(0),
@@ -265,6 +272,25 @@ fn preparer_nouveau(a: &Rc<Appli>, nom: &str) {
     amener_devant(a.nouveau.window());
 }
 
+/// Une question oui / non dans une fenêtre aux couleurs du logiciel (banc du 28/12 : plus de boîte de Windows).
+/// `action` ne s'exécute que sur « oui » ; une nouvelle question remplace celle qui attendait encore.
+fn demander(a: &Rc<Appli>, question: &str, detail: &str, bouton: &str, action: impl FnOnce(&Rc<Appli>) + 'static) {
+    *a.apres_oui.borrow_mut() = Some(Box::new(action));
+    a.question.set_question(question.into());
+    a.question.set_detail(detail.into());
+    a.question.set_bouton(bouton.into());
+    let _ = a.question.show();
+    amener_devant(a.question.window());
+}
+
+fn repondre(a: &Rc<Appli>, oui: bool) {
+    let action = a.apres_oui.borrow_mut().take();
+    let _ = a.question.hide();
+    if oui && let Some(action) = action {
+        action(a);
+    }
+}
+
 fn dire(a: &Rc<Appli>, texte: &str) {
     *a.message.borrow_mut() = Some((texte.to_string(), Instant::now()));
     a.principale.set_message(texte.into());
@@ -279,6 +305,17 @@ fn choisir_dossier(titre: &str, depart: Option<&str>) -> Option<PathBuf> {
 }
 
 fn brancher(a: &Rc<Appli>) {
+    a.question.on_oui(|| {
+        avec(|a| repondre(a, true));
+    });
+    a.question.on_non(|| {
+        avec(|a| repondre(a, false));
+    });
+    // Fermer la fenêtre de question par sa croix vaut « Annuler ».
+    a.question.window().on_close_requested(|| {
+        avec(|a| repondre(a, false));
+        slint::CloseRequestResponse::HideWindow
+    });
     let p = &a.principale;
     // Regarder un projet ne le rend pas actif : le projet actif (celui du bouton « Ajouter » de YouTube) se change
     // avec « Rendre actif » ou depuis le popup (passe finale, à confirmer avec David).
@@ -302,19 +339,19 @@ fn brancher(a: &Rc<Appli>) {
         avec(|a| {
             let Some(id) = a.choisi.borrow().clone() else { return };
             let nom = a.service.lire(|m| m.projet(&id).map(|p| p.nom.clone())).unwrap_or_default();
-            let question = format!(
-                "Retirer le projet « {nom} » de YouTube Downloader ?\n\nSon dossier et ses vidéos restent sur le disque ; seule la liste du logiciel est oubliée."
+            demander(
+                a,
+                &format!("Retirer le projet « {nom} » de YouTube Downloader ?"),
+                "Son dossier et ses vidéos restent sur le disque ; seule la liste du logiciel est oubliée.",
+                "Retirer le projet",
+                move |a| match a.service.modifier(|m| m.supprimer_projet(&id)) {
+                    Ok(()) => {
+                        *a.choisi.borrow_mut() = None;
+                        rafraichir(a);
+                    }
+                    Err(e) => dire(a, &format!("{e} Mets-les en pause ou retire-les d'abord.")),
+                },
             );
-            if !bureau::demander("YouTube Downloader", &question) {
-                return;
-            }
-            match a.service.modifier(|m| m.supprimer_projet(&id)) {
-                Ok(()) => {
-                    *a.choisi.borrow_mut() = None;
-                    rafraichir(a);
-                }
-                Err(e) => dire(a, &format!("{e} Mets-les en pause ou retire-les d'abord.")),
-            }
         });
     });
     p.on_nouveau_projet(|| {
@@ -403,12 +440,18 @@ fn brancher(a: &Rc<Appli>) {
                 "annuler" => m.annuler(cle),
                 "retirer" => {
                     let rangee = a.service.lire(|mem| mem.ligne(cle).is_some_and(|l| l.etape == Etape::Rangee));
-                    let question = if rangee {
-                        "Retirer cette vidéo du projet ?\n\nElle sort de la liste et de sources.txt. Le fichier reste dans le dossier du projet."
+                    let detail = if rangee {
+                        "Elle sort de la liste et de sources.txt. Le fichier reste dans le dossier du projet."
                     } else {
-                        "Retirer cette vidéo du projet ?\n\nSon téléchargement est arrêté et ses fichiers en cours sont effacés."
+                        "Son téléchargement est arrêté et ses fichiers en cours sont effacés."
                     };
-                    if bureau::demander("YouTube Downloader", question) { m.retirer(cle) } else { Ok(()) }
+                    demander(a, "Retirer cette vidéo du projet ?", detail, "Retirer", move |a| {
+                        if let Err(e) = a.moteur.retirer(cle) {
+                            dire(a, &e);
+                        }
+                        rafraichir(a);
+                    });
+                    Ok(())
                 }
                 "reessayer" => m.reessayer(cle),
                 "tete" => a.service.modifier(|mem| mem.mettre_en_tete(cle)).map_err(|e| e.to_string()),
@@ -616,17 +659,19 @@ fn demande_icone(d: Demande) {
 
 fn quitter(a: &Rc<Appli>) {
     let n = a.moteur.nombre_actives();
-    if n > 0 {
-        let question = format!(
-            "{n} vidéo{} en cours — elle{} reprendr{} au prochain lancement.\n\nQuitter YouTube Downloader ?",
-            if n > 1 { "s" } else { "" },
-            if n > 1 { "s" } else { "" },
-            if n > 1 { "ont" } else { "a" }
-        );
-        if !bureau::demander("YouTube Downloader", &question) {
-            return;
-        }
+    if n == 0 {
+        return arreter_et_quitter(a);
     }
+    let detail = format!(
+        "{n} vidéo{} en cours — elle{} reprendr{} au prochain lancement.",
+        if n > 1 { "s" } else { "" },
+        if n > 1 { "s" } else { "" },
+        if n > 1 { "ont" } else { "a" }
+    );
+    demander(a, "Quitter YouTube Downloader ?", &detail, "Quitter", arreter_et_quitter);
+}
+
+fn arreter_et_quitter(a: &Rc<Appli>) {
     a.moteur.arreter_tout();
     journal::ecrire("logiciel", "arrêt demandé par David");
     // Pas d'icône « fantôme » près de l'horloge.
