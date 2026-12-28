@@ -249,6 +249,11 @@ impl Moteur {
             self.injoignable(projet, &format!("Dossier de travail impossible à créer ({e})"));
             return None;
         }
+        // Un dossier de travail qui serait un lien (jonction, lien symbolique) n'est jamais utilisé.
+        if std::fs::symlink_metadata(&t).map(|m| travail::est_un_lien(&m)).unwrap_or(true) {
+            self.injoignable(projet, "Le dossier .ytd-en-cours est un lien vers ailleurs : retire-le, la file reprendra.");
+            return None;
+        }
         disque::cacher(&t);
         Some(t)
     }
@@ -319,7 +324,7 @@ impl Moteur {
     }
 
     /// Une copie des cookies du compte de secours pour l'essai 3, dans la limite de 3 essais par heure.
-    fn cookies_pour(&self, ligne: &Ligne, dossier_travail: &Path) -> Result<Option<secours::CopieEssai>, String> {
+    fn cookies_pour(&self, ligne: &Ligne) -> Result<Option<secours::CopieEssai>, String> {
         if ligne.essai != 3 {
             return Ok(None);
         }
@@ -331,7 +336,7 @@ impl Moteur {
         if essais.len() >= ESSAIS_SECOURS_PAR_HEURE {
             return Err("Trop d'essais avec le compte de secours cette heure-ci : réessaie un peu plus tard.".into());
         }
-        let copie = secours::copie_pour_essai(dossier_travail, &travail::prefixe(ligne))
+        let copie = secours::copie_pour_essai(&travail::prefixe(ligne))
             .ok_or("Le compte de secours n'est plus connecté : reconnecte-le dans les réglages.")?;
         essais.push_back(maintenant);
         Ok(Some(copie))
@@ -358,7 +363,7 @@ impl Moteur {
         let Some(ytdlp) = outils.ytdlp.clone() else {
             return self.echec(&ligne, "yt-dlp est absent : réinstalle YouTube Downloader.", Suite::Definitive);
         };
-        let cookies = match self.cookies_pour(&ligne, &dossier_travail) {
+        let cookies = match self.cookies_pour(&ligne) {
             Ok(c) => c,
             Err(m) => return self.echec(&ligne, &m, Suite::Definitive),
         };
@@ -369,7 +374,7 @@ impl Moteur {
         // 1. Informations.
         let mut sortie = String::new();
         let Some((code, erreurs)) =
-            self.lancer_suivi(cle, &ytdlp, &recette::args_infos(&url, chemin_cookies.as_deref()), |l| {
+            self.lancer_suivi(cle, &ytdlp, &recette::args_infos(&url, chemin_cookies.as_deref(), outils.node.as_deref()), |l| {
                 sortie.push_str(l);
                 sortie.push('\n');
             })
@@ -400,7 +405,14 @@ impl Moteur {
         // 2. Téléchargement.
         let modele = dossier_travail.join(format!("{}.source.%(ext)s", travail::prefixe(&ligne)));
         let ffmpeg_dossier = outils.ffmpeg.as_ref().and_then(|f| f.parent().map(Path::to_path_buf));
-        let args = recette::args_telechargement(&url, ligne.essai, &modele, chemin_cookies.as_deref(), ffmpeg_dossier.as_deref());
+        let args = recette::args_telechargement(
+            &url,
+            ligne.essai,
+            &modele,
+            chemin_cookies.as_deref(),
+            ffmpeg_dossier.as_deref(),
+            outils.node.as_deref(),
+        );
         let mut fichier: Option<PathBuf> = None;
         let service = Arc::clone(&self.service);
         let Some((code, erreurs)) = self.lancer_suivi(cle, &ytdlp, &args, |l| {

@@ -99,12 +99,40 @@ impl Drop for CopieEssai {
     }
 }
 
-/// Écrit la copie d'essai dans le dossier de travail, sous `cookies-<préfixe>.txt` (balayé au démarrage).
-pub fn copie_pour_essai(dossier_travail: &Path, prefixe: &str) -> Option<CopieEssai> {
+/// Dossier privé des copies d'essai : `%LOCALAPPDATA%\YTD\cookies-essai` (profil Windows de David, lisible par son
+/// seul compte), jamais le dossier du projet, qui peut être sur un disque partagé ou externe.
+pub fn dossier_copies() -> PathBuf {
+    config::dossier_donnees().join("cookies-essai")
+}
+
+/// Efface toutes les copies d'essai restantes (démarrage, panique). Le dossier ne doit pas être un lien.
+pub fn balayer_copies() {
+    let d = dossier_copies();
+    let lien = fs::symlink_metadata(&d).map(|m| !m.is_dir() || m.file_type().is_symlink()).unwrap_or(true);
+    if lien {
+        return;
+    }
+    if let Ok(entrees) = fs::read_dir(&d) {
+        for e in entrees.flatten() {
+            if fs::symlink_metadata(e.path()).is_ok_and(|m| m.is_file()) {
+                let _ = fs::remove_file(e.path());
+            }
+        }
+    }
+}
+
+/// Écrit la copie d'essai, créée de façon exclusive (un fichier ou un lien déjà posé n'est jamais suivi).
+pub fn copie_pour_essai(prefixe: &str) -> Option<CopieEssai> {
+    use std::io::Write;
     let texte = lire()?;
-    let c = dossier_travail.join(format!("{}{prefixe}.txt", ytd_coeur::travail::PREFIXE_COOKIES));
-    fs::write(&c, texte).ok()?;
-    Some(CopieEssai(c))
+    let d = dossier_copies();
+    fs::create_dir_all(&d).ok()?;
+    let c = d.join(format!("{}{prefixe}.txt", ytd_coeur::travail::PREFIXE_COOKIES));
+    let _ = fs::remove_file(&c);
+    let mut f = fs::OpenOptions::new().write(true).create_new(true).open(&c).ok()?;
+    let copie = CopieEssai(c);
+    f.write_all(texte.as_bytes()).ok()?;
+    Some(copie)
 }
 
 #[cfg(test)]

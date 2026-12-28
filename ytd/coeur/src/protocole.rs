@@ -208,7 +208,8 @@ pub fn etat(m: &Memoire, id: Option<&str>, video: Option<&VideoId>) -> Value {
             let lignes = m.lignes.iter().filter(|l| l.projet == p.id);
             let en_cours = lignes.clone().filter(|l| l.etape.dans_la_file()).count();
             let erreurs = lignes.filter(|l| l.etape == Etape::Erreur).count();
-            json!({"id": p.id, "nom": p.nom, "termine": p.termine, "en_cours": en_cours, "erreurs": erreurs})
+            // Le dossier part du logiciel vers l'extension (pour l'afficher) ; aucun chemin ne fait le chemin inverse (G14).
+            json!({"id": p.id, "nom": p.nom, "dossier": p.dossier, "termine": p.termine, "en_cours": en_cours, "erreurs": erreurs})
         })
         .collect();
     let situation = video.and_then(|v| {
@@ -222,6 +223,7 @@ pub fn etat(m: &Memoire, id: Option<&str>, video: Option<&VideoId>) -> Value {
         id,
         "etat",
         json!({"protocole": VERSION, "projets": projets, "actif": m.actif,
+               "montages": m.reglages.dossier_montages,
                "secours_connecte_le": m.secours_connecte_le, "video": situation}),
     )
 }
@@ -450,6 +452,8 @@ mod tests {
         assert_eq!(t.reponse["video"]["projetId"], "p1");
         assert_eq!(t.reponse["video"]["etat"], "en_attente");
         assert_eq!(t.reponse["actif"], "p1");
+        assert_eq!(t.reponse["projets"][0]["dossier"], r"D:\Montages\P\Sources");
+        assert_eq!(t.reponse["montages"], r"D:\Montages");
         assert!(!t.a_ecrire);
     }
 

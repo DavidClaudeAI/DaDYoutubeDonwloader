@@ -169,6 +169,9 @@ impl Processus {
             };
             let mut infos = PROCESS_INFORMATION::default();
             let mut ligne: Vec<u16> = ligne_de_commande(exe, args).encode_utf16().chain(Some(0)).collect();
+            // Dossier courant = celui du programme : une entrée relative du PATH ne pointe jamais vers un dossier
+            // inattendu (revue automatique).
+            let dossier = exe.parent().map(|d| HSTRING::from(d.as_os_str()));
             let cree = CreateProcessW(
                 &HSTRING::from(exe.as_os_str()),
                 Some(PWSTR(ligne.as_mut_ptr())),
@@ -177,7 +180,7 @@ impl Processus {
                 true,
                 CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
                 None,
-                None,
+                dossier.as_ref().map(|d| windows::core::PCWSTR(d.as_ptr())).unwrap_or(windows::core::PCWSTR::null()),
                 &demarrage,
                 &mut infos,
             );

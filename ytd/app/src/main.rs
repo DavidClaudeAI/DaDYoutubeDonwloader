@@ -30,6 +30,8 @@ fn main() {
     std::panic::set_hook(Box::new(|info| {
         let ou = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
         journal::ecrire("panique", &format!("arrêt sur panique à {ou}"));
+        // Aucune copie en clair des cookies ne survit à un arrêt brutal.
+        secours::balayer_copies();
         std::process::exit(101);
     }));
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -78,6 +80,7 @@ fn logiciel(au_demarrage: bool) -> i32 {
             return 2;
         }
     };
+    secours::balayer_copies();
     moteur::remettre_d_aplomb(&service);
     let outils = outils::Outils::trouver();
     let moteur = moteur::Moteur::nouveau(

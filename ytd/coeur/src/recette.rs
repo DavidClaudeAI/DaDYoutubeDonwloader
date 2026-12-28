@@ -36,8 +36,14 @@ fn texte(p: &Path) -> String {
     p.to_string_lossy().into_owned()
 }
 
-fn communs(cookies: Option<&Path>, ffmpeg_dossier: Option<&Path>) -> Vec<String> {
-    let mut a: Vec<String> = vec!["--js-runtimes".into(), "node".into()];
+fn communs(cookies: Option<&Path>, ffmpeg_dossier: Option<&Path>, node: Option<&Path>) -> Vec<String> {
+    // Node en chemin complet quand il est connu : yt-dlp ne le cherche alors pas lui-même (pas de programme posé
+    // dans un dossier relatif du PATH).
+    let runtime = match node {
+        Some(n) => format!("node:{}", texte(n)),
+        None => "node".into(),
+    };
+    let mut a: Vec<String> = vec!["--js-runtimes".into(), runtime];
     if let Some(c) = cookies {
         a.extend(["--cookies".into(), texte(c)]);
     }
@@ -49,8 +55,8 @@ fn communs(cookies: Option<&Path>, ffmpeg_dossier: Option<&Path>) -> Vec<String>
 }
 
 /// Arguments de l'étape « informations ». `url` vient toujours de [`crate::VideoId::url`].
-pub fn args_infos(url: &str, cookies: Option<&Path>) -> Vec<String> {
-    let mut a = communs(cookies, None);
+pub fn args_infos(url: &str, cookies: Option<&Path>, node: Option<&Path>) -> Vec<String> {
+    let mut a = communs(cookies, None, node);
     a.extend(["--print".into(), CHAMPS_INFOS.into(), "--skip-download".into(), "--".into(), url.into()]);
     a
 }
@@ -62,9 +68,10 @@ pub fn args_telechargement(
     modele_sortie: &Path,
     cookies: Option<&Path>,
     ffmpeg_dossier: Option<&Path>,
+    node: Option<&Path>,
 ) -> Vec<String> {
     let selecteur = if essai == 2 { selecteur_repli() } else { selecteur_prefere() };
-    let mut a = communs(if essai == 3 { cookies } else { None }, ffmpeg_dossier);
+    let mut a = communs(if essai == 3 { cookies } else { None }, ffmpeg_dossier, node);
     a.extend([
         "--sleep-requests".into(),
         "1".into(),
@@ -245,7 +252,7 @@ mod tests {
     /// G11 : la recette de référence, argument par argument. Toute dérive casse ce test.
     #[test]
     fn g11_recette_du_telechargement_figee() {
-        let a = args_telechargement(URL, 1, Path::new(r"D:\P\.ytd-en-cours\id-1.source.%(ext)s"), None, Some(Path::new(r"C:\ff\bin")));
+        let a = args_telechargement(URL, 1, Path::new(r"D:\P\.ytd-en-cours\id-1.source.%(ext)s"), None, Some(Path::new(r"C:\ff\bin")), None);
         assert_eq!(
             a,
             [
@@ -261,25 +268,31 @@ mod tests {
     #[test]
     fn g11_ecart_nomme_pas_de_user_agent_ni_de_verbeux() {
         for essai in 1..=3 {
-            let a = args_telechargement(URL, essai, Path::new("o"), Some(Path::new("c.txt")), None);
+            let a = args_telechargement(URL, essai, Path::new("o"), Some(Path::new("c.txt")), None, None);
             assert!(!a.iter().any(|x| x == "--user-agent" || x == "-v" || x == "--verbose"));
         }
-        assert!(!args_infos(URL, None).iter().any(|x| x == "--user-agent"));
+        assert!(!args_infos(URL, None, None).iter().any(|x| x == "--user-agent"));
     }
 
     #[test]
     fn g11_ecart_nomme_cookies_a_l_essai_3_seulement() {
         let c = PathBuf::from(r"D:\P\.ytd-en-cours\cookies-id-1.txt");
-        assert!(!args_telechargement(URL, 1, Path::new("o"), Some(&c), None).iter().any(|x| x == "--cookies"));
-        assert!(!args_telechargement(URL, 2, Path::new("o"), Some(&c), None).iter().any(|x| x == "--cookies"));
-        let a3 = args_telechargement(URL, 3, Path::new("o"), Some(&c), None);
+        assert!(!args_telechargement(URL, 1, Path::new("o"), Some(&c), None, None).iter().any(|x| x == "--cookies"));
+        assert!(!args_telechargement(URL, 2, Path::new("o"), Some(&c), None, None).iter().any(|x| x == "--cookies"));
+        let a3 = args_telechargement(URL, 3, Path::new("o"), Some(&c), None, None);
         let i = a3.iter().position(|x| x == "--cookies").expect("cookies à l'essai 3");
         assert_eq!(a3[i + 1], c.to_string_lossy());
     }
 
     #[test]
+    fn g11_ecart_nomme_node_en_chemin_complet() {
+        let a = args_infos(URL, None, Some(Path::new(r"C:\Program Files\nodejs\node.exe")));
+        assert_eq!(&a[..2], ["--js-runtimes", r"node:C:\Program Files\nodejs\node.exe"]);
+    }
+
+    #[test]
     fn g11_essai_2_prend_le_repli() {
-        let a = args_telechargement(URL, 2, Path::new("o"), None, None);
+        let a = args_telechargement(URL, 2, Path::new("o"), None, None, None);
         let i = a.iter().position(|x| x == "-f").expect("-f");
         assert_eq!(a[i + 1], "b[height<=2160]/b");
     }
@@ -287,7 +300,7 @@ mod tests {
     #[test]
     fn g2_l_adresse_est_toujours_apres_le_separateur() {
         let url = crate::VideoId::nouveau("-abcdefghij").expect("id").url();
-        for a in [args_infos(&url, None), args_telechargement(&url, 1, Path::new("o"), None, None)] {
+        for a in [args_infos(&url, None, None), args_telechargement(&url, 1, Path::new("o"), None, None, None)] {
             let n = a.len();
             assert_eq!((a[n - 2].as_str(), a[n - 1].as_str()), ("--", url.as_str()));
         }
@@ -296,7 +309,7 @@ mod tests {
     #[test]
     fn g11_recette_des_infos_figee() {
         assert_eq!(
-            args_infos(URL, None),
+            args_infos(URL, None, None),
             ["--js-runtimes", "node", "--encoding", "utf-8", "--no-playlist", "--print", CHAMPS_INFOS, "--skip-download", "--", URL]
         );
     }

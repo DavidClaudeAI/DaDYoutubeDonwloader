@@ -37,14 +37,15 @@ impl Memoire {
     }
 }
 
+/// Un lien symbolique ou une jonction (point d'analyse), jamais suivi.
 #[cfg(windows)]
-fn est_un_lien(m: &fs::Metadata) -> bool {
+pub fn est_un_lien(m: &fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
     const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
     m.file_type().is_symlink() || m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
 }
 #[cfg(not(windows))]
-fn est_un_lien(m: &fs::Metadata) -> bool {
+pub fn est_un_lien(m: &fs::Metadata) -> bool {
     m.file_type().is_symlink()
 }
 
