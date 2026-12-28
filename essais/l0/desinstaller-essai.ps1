@@ -13,3 +13,6 @@ foreach ($n in 'com.ytd.essai_brave.json', 'com.ytd.essai_google.json') {
   $f = Join-Path $dossier $n
   if (Test-Path $f) { Remove-Item $f -Force; Write-Output "retiré : $f" }
 }
+# Copies en clair d'un essai de cookies interrompu (ne devraient jamais exister)
+Get-ChildItem -Path $dossier -Filter 'copie-essai-*.txt' -ErrorAction SilentlyContinue |
+  ForEach-Object { Remove-Item $_.FullName -Force; Write-Output "retiré : $($_.FullName)" }

@@ -65,6 +65,7 @@ fn main() {
         "--notif" => notification(),
         "--essai-cookies" => essai_cookies(args.get(2).map(String::as_str).unwrap_or("")),
         "--effacer-cookies" => {
+            effacer_copies_restantes();
             let _ = fs::remove_file(dossier().join("secours.bin"));
             journal("cookies", "fichier chiffré supprimé");
         }
@@ -476,7 +477,22 @@ fn dechiffrer(_: &[u8]) -> Result<Vec<u8>, String> {
 
 /// Essai ⑪ : déchiffre dans une copie d'essai, lance yt-dlp, efface la copie sur tous les chemins.
 /// Seules les lignes qui parlent de compte ou de cookies sont gardées, et yt-dlp n'y écrit aucune valeur.
+/// Efface toute copie en clair laissée par un essai interrompu (processus tué avant son nettoyage).
+fn effacer_copies_restantes() {
+    let Ok(entrees) = fs::read_dir(dossier()) else { return };
+    for e in entrees.flatten() {
+        let nom = e.file_name().to_string_lossy().into_owned();
+        if nom.starts_with("copie-essai-") && nom.ends_with(".txt") {
+            match fs::remove_file(e.path()) {
+                Ok(()) => journal("cookies", &format!("copie restante effacée : {nom}")),
+                Err(err) => journal("cookies", &format!("⚠️ copie restante NON effacée : {nom} ({err})")),
+            }
+        }
+    }
+}
+
 fn essai_cookies(url: &str) {
+    effacer_copies_restantes();
     let chiffre = match fs::read(dossier().join("secours.bin")) {
         Ok(c) => c,
         Err(e) => return journal("cookies", &format!("pas de fichier chiffré ({e})")),
@@ -489,7 +505,9 @@ fn essai_cookies(url: &str) {
     struct Efface(PathBuf);
     impl Drop for Efface {
         fn drop(&mut self) {
-            let _ = fs::remove_file(&self.0);
+            if let Err(e) = fs::remove_file(&self.0) {
+                journal("cookies", &format!("⚠️ copie d'essai NON effacée ({e})"));
+            }
         }
     }
     let _garde = Efface(copie.clone());
