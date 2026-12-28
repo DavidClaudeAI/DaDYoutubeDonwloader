@@ -421,4 +421,4 @@ production.
 | Revues n° 1 et n° 2, passe finale, passe bornée | sous-agents Fable | `xhigh` |
 | Lot 6 et banc | `/model opus` | `/effort medium` |
 
-⏱️ **Horloge de début : —** (écrite au go de David).
+⏱️ **Horloge de début : 28/12/2026, 02 h 28** (go de David après la compaction ; méthode MOYEN — CONDUIT choisie).

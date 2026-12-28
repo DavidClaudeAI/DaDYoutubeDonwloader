@@ -6,6 +6,34 @@ backend/downloads/
 
 # Cookies YouTube : identifiants personnels, ne jamais versionner
 backend/cookies.txt
+cookies*.txt
+*.cookies
+*cookies*.json
+
+# Clés, certificats, secrets
+*.pem
+*.key
+*.pfx
+*.p12
+.env
+.env.*
 
 # Binaires yt-dlp (mis à jour par `yt-dlp.exe -U`)
 backend/*.exe
+
+# YTD (Rust) : compilation, dossier de travail, journaux, état local
+target/
+.ytd-en-cours/
+*.log
+etat.json
+etat.json.bak
+
+# Essais du lot 0 : sorties et exports jamais versionnés
+essais/**/sortie/
+essais/**/*.mp4
+essais/**/*.mkv
+essais/**/*.part
+essais/**/*.ytdl
+
+# Réglages locaux de l'assistant
+.claude/settings.local.json
