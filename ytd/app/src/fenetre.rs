@@ -400,7 +400,7 @@ fn brancher(a: &Rc<Appli>) {
                         }
                         rafraichir(a);
                     }
-                    Err(e) => dire(a, &format!("{e} Mets-les en pause ou retire-les d'abord.")),
+                    Err(e) => dire(a, &format!("{e} Retire-les d'abord, ou attends qu'elles soient rangées.")),
                 },
             );
         });

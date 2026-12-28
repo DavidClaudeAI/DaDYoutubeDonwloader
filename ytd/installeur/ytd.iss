@@ -107,7 +107,12 @@ begin
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Code: Integer;
 begin
+  { Comme à l'installation : les relais tenus par Brave arrêtés avant l'effacement, sinon ytd.exe resterait. }
+  if CurUninstallStep = usUninstall then
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM ytd.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
   if CurUninstallStep = usPostUninstall then
     if SuppressibleMsgBox('Effacer aussi la mémoire de YouTube Downloader (liste des projets et des vidéos) et le compte de secours connecté ?' + #13#10 +
               'Les vidéos rangées dans vos dossiers ne sont jamais touchées.' + #13#10 +

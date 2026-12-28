@@ -14,6 +14,14 @@ use crate::journal;
 /// Garde les cookies du compte de secours (chiffrement DPAPI en production, simulé dans les tests).
 pub type GarderCookies = Box<dyn Fn(&[Cookie]) -> std::io::Result<()> + Send + Sync>;
 
+/// Un `sources.txt` à réécrire.
+struct Sources {
+    projet: String,
+    chemin: PathBuf,
+    contenu: String,
+    attendu: Option<String>,
+}
+
 pub struct Service {
     memoire: Mutex<Memoire>,
     chemin: PathBuf,
@@ -89,18 +97,37 @@ impl Service {
     }
 
     /// Les `sources.txt` dont la liste a changé : (projet, chemin, contenu).
-    fn sources_changees(avant: &Memoire, apres: &Memoire) -> Vec<(String, PathBuf, String)> {
+    /// Les `sources.txt` à réécrire : (projet, chemin, contenu, ce que YTD y avait mis avant). Un projet tout neuf sans
+    /// vidéo rangée n'écrit rien (relecture de la PR : un fichier déjà dans le dossier n'est pas touché pour rien).
+    fn sources_changees(avant: &Memoire, apres: &Memoire) -> Vec<Sources> {
         apres
             .projets
             .iter()
-            .filter(|p| avant.projet(&p.id).is_none() || avant.sources(&p.id) != apres.sources(&p.id))
-            .map(|p| (p.id.clone(), std::path::Path::new(&p.dossier).join(sources::NOM_FICHIER), apres.fichier_sources(&p.id)))
+            .filter(|p| match avant.projet(&p.id) {
+                None => !apres.sources(&p.id).is_empty(),
+                Some(_) => avant.sources(&p.id) != apres.sources(&p.id),
+            })
+            .map(|p| Sources {
+                projet: p.id.clone(),
+                chemin: std::path::Path::new(&p.dossier).join(sources::NOM_FICHIER),
+                contenu: apres.fichier_sources(&p.id),
+                attendu: avant.projet(&p.id).map(|_| avant.fichier_sources(&p.id)),
+            })
             .collect()
     }
 
-    /// Un échec ne fait jamais échouer une vidéo (cadrage §6.4).
-    fn ecrire_sources(liste: Vec<(String, PathBuf, String)>) {
-        for (id, chemin, contenu) in liste {
+    /// Un échec ne fait jamais échouer une vidéo (cadrage §6.4). Un fichier que YTD n'a pas écrit tel quel est gardé à
+    /// côté, jamais écrasé.
+    fn ecrire_sources(liste: Vec<Sources>) {
+        for Sources { projet: id, chemin, contenu, attendu } in liste {
+            match sources::garder_l_ancien(&chemin, attendu.as_deref()) {
+                Ok(Some(garde)) => journal::ecrire("logiciel", &format!("sources.txt du projet {id} : ancien fichier gardé sous {}", garde.display())),
+                Ok(None) => {}
+                Err(e) => {
+                    journal::ecrire("logiciel", &format!("sources.txt du projet {id} non écrit : ancien fichier impossible à garder ({e})"));
+                    continue;
+                }
+            }
             if let Err(e) = sources::ecrire_atomique(&chemin, &contenu) {
                 journal::ecrire("logiciel", &format!("sources.txt du projet {id} non écrit ({e})"));
             }
@@ -217,6 +244,20 @@ mod tests {
         let r = s.modifier_ou_annuler(|m| m.creer_projet("P", Some(r"C:\Projets\P"), 0, |_| Ok(())));
         assert!(r.is_err(), "écriture impossible : erreur rendue");
         assert!(s.lire(|m| m.projets.is_empty()), "et la mémoire est revenue à l'état d'avant");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Relecture de la PR : créer un projet sur un dossier qui a déjà un sources.txt ne l'écrase pas.
+    #[test]
+    fn projet_neuf_ne_touche_pas_un_sources_existant() {
+        let d = temp("sources-existant");
+        let projet = d.join("Montage");
+        std::fs::create_dir_all(&projet).expect("dossier");
+        std::fs::write(projet.join("sources.txt"), "liste d'avant").expect("ancien");
+        let s = service(d.join("etat.json"), Box::new(|_| Ok(())));
+        let dossier = projet.to_string_lossy().into_owned();
+        s.modifier_ou_annuler(|m| m.creer_projet("Montage", Some(&dossier), 0, |_| Ok(()))).expect("créé");
+        assert_eq!(std::fs::read_to_string(projet.join("sources.txt")).expect("lu"), "liste d'avant");
         let _ = std::fs::remove_dir_all(&d);
     }
 

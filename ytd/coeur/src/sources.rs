@@ -41,6 +41,36 @@ impl Memoire {
     }
 }
 
+/// Le contenu exact d'un fichier écrit par [`ecrire_atomique`].
+fn octets_ecrits(contenu: &str) -> Vec<u8> {
+    format!("\u{FEFF}{}", contenu.replace('\n', "\r\n")).into_bytes()
+}
+
+/// Avant d'écrire `sources.txt` : un fichier déjà là que YTD n'a pas écrit tel quel (`attendu` : ce que YTD y a mis la
+/// dernière fois, rien pour un projet tout neuf) est gardé sous `sources (ancien).txt` (puis « ancien 2 »…), jamais
+/// écrasé — par exemple la liste d'un projet retiré puis recréé sur le même dossier (relecture de la PR, 28/12).
+/// Rend le nom sous lequel il est gardé.
+pub fn garder_l_ancien(chemin: &Path, attendu: Option<&str>) -> std::io::Result<Option<std::path::PathBuf>> {
+    let actuel = match fs::read(chemin) {
+        Ok(o) => o,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    if attendu.is_some_and(|a| octets_ecrits(a) == actuel) {
+        return Ok(None);
+    }
+    let dossier = chemin.parent().unwrap_or(Path::new("."));
+    for n in 1..1000 {
+        let nom = if n == 1 { "sources (ancien).txt".to_string() } else { format!("sources (ancien {n}).txt") };
+        let cible = dossier.join(nom);
+        if !cible.exists() {
+            fs::rename(chemin, &cible)?;
+            return Ok(Some(cible));
+        }
+    }
+    Err(std::io::Error::other("trop d'anciens fichiers de sources"))
+}
+
 /// Écrit un fichier de façon atomique : temporaire à côté, vidage, renommage par-dessus l'ancien.
 pub fn ecrire_atomique(chemin: &Path, contenu: &str) -> std::io::Result<()> {
     let mut t = chemin.as_os_str().to_owned();
@@ -49,8 +79,7 @@ pub fn ecrire_atomique(chemin: &Path, contenu: &str) -> std::io::Result<()> {
     {
         let mut f = fs::File::create(&t)?;
         // Marque UTF-8 : le Bloc-notes et Word reconnaissent alors les accents à coup sûr.
-        f.write_all("\u{FEFF}".as_bytes())?;
-        f.write_all(contenu.replace('\n', "\r\n").as_bytes())?;
+        f.write_all(&octets_ecrits(contenu))?;
         f.sync_all()?;
     }
     fs::rename(&t, chemin).inspect_err(|_| {
@@ -111,6 +140,22 @@ mod tests {
         let mut m = Memoire::default();
         let p = m.creer_projet("V18", Some(r"D:\V18"), 0, |_| Ok(())).expect("p");
         assert_eq!(m.fichier_sources(&p), format!("{EN_TETE}\n"));
+    }
+
+    #[test]
+    fn un_fichier_qui_n_est_pas_le_notre_est_garde() {
+        let t = Temp::nouveau("ancien");
+        let c = t.0.join(NOM_FICHIER);
+        assert_eq!(garder_l_ancien(&c, None).expect("rien"), None, "pas de fichier : rien à garder");
+        ecrire_atomique(&c, "notre liste\n").expect("écrit");
+        assert_eq!(garder_l_ancien(&c, Some("notre liste\n")).expect("le nôtre"), None, "le nôtre tel quel : remplacé");
+        assert!(c.exists());
+        let garde = garder_l_ancien(&c, None).expect("projet neuf").expect("gardé");
+        assert_eq!(garde, t.0.join("sources (ancien).txt"));
+        fs::write(&c, "liste écrite à la main").expect("main");
+        let garde = garder_l_ancien(&c, Some("notre liste\n")).expect("modifié").expect("gardé");
+        assert_eq!(garde, t.0.join("sources (ancien 2).txt"), "jamais par-dessus un ancien déjà gardé");
+        assert_eq!(fs::read_to_string(&garde).expect("lu"), "liste écrite à la main");
     }
 
     #[test]

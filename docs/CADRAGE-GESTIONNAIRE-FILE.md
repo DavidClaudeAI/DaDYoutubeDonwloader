@@ -175,7 +175,8 @@ Réponses **fabriquées par le relais** : `logiciel_ferme` (rien n'écoute sur l
   garde sa confirmation « Ajoutée » (réponse `ajoutee` avec `toast: false`). Les erreurs se regroupent aussi
   (« 4 vidéos en erreur »). Les fenêtres secondaires (question, nouveau projet, sources, réglages) s'ouvrent au centre
   de la fenêtre principale, ou de l'écran si elle est fermée. La racine d'un disque (`E:\`) est refusée comme dossier
-  de projet. Les notifications Windows ne sont plus utilisées (l'installeur efface l'identité
+  de projet. Un `sources.txt` déjà présent que YTD n'a pas écrit tel quel est gardé sous `sources (ancien).txt`, jamais
+  écrasé (relecture de la PR). Les notifications Windows ne sont plus utilisées (l'installeur efface l'identité
   `AppUserModelId` déclarée avant).
 - Dans la fenêtre, **regarder un projet ne le rend pas actif** (bouton « Rendre actif ») ; dans le popup, choisir un
   projet le rend actif — **confirmé par David le 28/12**. « Annuler » n'est plus proposé dans la fenêtre (**confirmé le 28/12**) : « Retirer du

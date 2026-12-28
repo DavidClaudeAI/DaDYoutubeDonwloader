@@ -722,12 +722,16 @@ impl Moteur {
             return;
         };
         let flux: serde_json::Value = serde_json::from_str(&json).unwrap_or_default();
+        // Retélécharger, c'est d'abord effacer la source abîmée : sinon yt-dlp la trouve, la dit « déjà téléchargée » et
+        // rend le même fichier (relecture de la PR, 28/12).
         if code != 0 || flux["streams"].as_array().is_none() {
+            travail::effacer_ligne(&dossier_travail, ligne);
             return self.echec(&ctx, "Le fichier téléchargé est illisible : « Réessayer » le retéléchargera.", Suite::Retelecharger);
         }
         let trouver = |t: &str| flux["streams"].as_array().and_then(|a| a.iter().find(|s| s["codec_type"] == t)).cloned();
         let Some(image) = trouver("video") else {
-            return self.echec(&ctx, "Le fichier téléchargé ne contient pas d'image.", Suite::Retelecharger);
+            travail::effacer_ligne(&dossier_travail, ligne);
+            return self.echec(&ctx, "Le fichier téléchargé ne contient pas d'image : « Réessayer » le retéléchargera.", Suite::Retelecharger);
         };
         let son = trouver("audio").and_then(|s| s["codec_name"].as_str().map(str::to_string));
         let duree_source = flux["format"]["duration"].as_str().and_then(|d| d.parse::<f64>().ok());
