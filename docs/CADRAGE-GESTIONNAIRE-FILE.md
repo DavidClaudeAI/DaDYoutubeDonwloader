@@ -322,6 +322,38 @@ Chaque garantie a un test qui **échoue si on casse le code** (mutation au point
 | **L5 — la fenêtre** | Fenêtre principale, Nouveau projet, sources, réglages, icône, notifications regroupées, « Tout mettre en pause », mise à jour de yt-dlp. | Rendus comparés à la maquette. |
 | **L6 — livraison** | Installeur (registre, démarrage avec Windows, outils), README, **passe de relecture finale**, banc par David sur un vrai projet ; retrait de `backend/` et de `backend/cookies.txt` **après son accord**. | Banc David. |
 
+### 8.1 Résultats du lot 0 (28/12/2026, 02 h 28 → 03 h 00)
+
+Code d'essai jetable dans `essais/l0/` : programme `hote` (relais, logiciel, fenêtre, outils, notification,
+cookies DPAPI), extension `extension`, tableau Slint `tableau`, scripts `installer-essai.ps1` /
+`desinstaller-essai.ps1` (clés HKCU seulement). Journal et fichiers d'essai : `%LOCALAPPDATA%\YTD-essais\`.
+
+| # | Question | Résultat | Preuve |
+|---|---|---|---|
+| ① | Quelle clé de registre Brave lit-il ? | ✅ **`HKCU\Software\Google\Chrome\NativeMessagingHosts`**. La clé `BraveSoftware\Brave-Browser` n'est **pas** lue. | Même programme déclaré sous deux noms, un par clé : seul celui de la clé Chrome a démarré. |
+| ② | Cookies `httpOnly` du compte de secours dans la fenêtre privée, valides après sa fermeture | ✅ 23 cookies `youtube.com` (dont 14 `httpOnly`) lus dans le magasin privé, chiffrés DPAPI (4,5 Ko). Fenêtre fermée, yt-dlp ouvre la liste « J'aime » (`list=LL`) ; sans cookies, YouTube répond « la liste n'existe pas ». | Journal 02 h 48 et 02 h 50 ; copie en clair effacée. |
+| ③ | `connectNative` depuis le service worker, qui reste vivant | ✅ 29 échanges en 12 min, dont 7 min popup fermé, même service worker (pas de redémarrage). | Heure de départ du service worker identique dans chaque réponse. |
+| ④ | Le logiciel lancé par le relais survit au popup et à Brave | ✅ Le relais est dans le job de Brave (`IsProcessInJob` vrai) ; le logiciel lancé avec `CREATE_BREAKAWAY_FROM_JOB` + `DETACHED_PROCESS`, entrées/sorties nulles, n'y est pas. Brave quitté : le relais s'arrête, le logiciel continue. | Battements après 02 h 55 min 49 s, plus aucun `brave.exe`. |
+| ⑤ | La fenêtre « Nouveau projet » passe devant Brave | ✅ Devant dans les trois variantes, sans rien de spécial (B). `AllowSetForegroundWindow` est **refusé** au relais (accès refusé) et inutile ; `--parent-window` vaut `0` quand la liaison vient du service worker (inutilisable). | `GetForegroundWindow` = la fenêtre dès l'ouverture ; confirmé à l'œil par David. |
+| ⑥ | Chemins de ffmpeg, ffprobe, node depuis un lancement par Windows | ✅ Retenu : ffmpeg 7.1.1 de WinGet (`hevc_nvenc` + ffprobe à côté), pas celui de System32. ⚠️ Lancé par l'Explorateur, une entrée **relative** du PATH fait trouver `ffmpeg.exe` dans le dossier courant. | Lancement par raccourci via `explorer.exe`. |
+| ⑦ | Pause puis reprise d'une vraie 4K | ✅ Arrêt brutal à 165 551 587 octets, reprise « Resuming download at byte 165551587 », fichier final de la même taille (942 927 341 o) et de la même durée (313,78 s). ⚠️ `yt-dlp.exe` = **deux processus** (lanceur + travailleur) : tuer le lanceur seul laisse le travailleur finir. | VP9 2160p60, débit mesuré ≈ 100 Mo/s. |
+| ⑧ | Notification Windows depuis un exécutable non empaqueté | ✅ Notification WinRT avec une identité `HKCU\Software\Classes\AppUserModelId\<id>` (nom affiché), **sans raccourci**. | Vue par David. |
+| ⑨ | Identifiant d'extension stable avec `key` | ✅ `padgpenildahhcohgoicobmgcmgniocp`, calculé d'avance, affiché par Brave, accepté par `allowed_origins`. Clé privée hors du dépôt (`%LOCALAPPDATA%\YTD-essais\cle-extension.pem`), utile seulement pour empaqueter. | Liaison acceptée. |
+| ⑩ | Tableau Slint à lignes sur mesure avec vignettes | ✅ Slint 1.18.1, `ListView` de 300 lignes (vignette, titre, chaîne, état, barre, bouton) : défilement fluide, vignettes affichées, titres coupés par « … ». | Vu par David. |
+| ⑪ | yt-dlp avec ces cookies 24 h plus tard | ⏳ À relancer le **29/12 après 02 h 48** : `ytd-essai.exe --essai-cookies "https://www.youtube.com/playlist?list=LL"`. | — |
+
+**Ce que ça change pour la suite**
+- **L2** : le vrai logiciel se déclare sous la clé **Chrome** (une seule clé). Le relais lance le logiciel hors du job
+  de Brave, entrées/sorties nulles. La fenêtre « Nouveau projet » n'a besoin d'aucune autorisation spéciale.
+- **L3** : arrêt d'un téléchargement = **arbre entier** (Job Object, G10), jamais le seul `yt-dlp.exe`. La reprise
+  par `.part` marche : la pause peut être un arrêt brutal suivi d'une relance. Le PATH est lu en n'acceptant que les
+  entrées **absolues**. yt-dlp 2026.12 résout les défis JS avec **deno** s'il le trouve : à noter dans les réglages.
+  yt-dlp réécrit le fichier `--cookies` en fin de course : décider en L3 si les cookies remis à jour sont
+  rechiffrés (rotation).
+- **L4** : le bouton « Fermer la fenêtre privée » de l'essai n'a pas donné de retour certain (David n'est pas sûr
+  qu'elle se soit fermée ; l'erreur était masquée) : la vraie extension journalise l'erreur et la montre.
+- **L5/L6** : notifications par identité `AppUserModelId` déclarée par l'installeur.
+
 ## 9. Risques et limites
 
 | Risque | Ce qui arrive | Parade |

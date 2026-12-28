@@ -5295,6 +5295,218 @@
             },
             {
               "type": "frame",
+              "id": "Kz8iV",
+              "name": "Bloc E · Compte de secours non connecté",
+              "width": 420,
+              "layout": "vertical",
+              "gap": 10,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "P3nmm",
+                  "name": "Légende",
+                  "fill": "$muted",
+                  "content": "E · Compte de secours — première fois",
+                  "fontFamily": "$font",
+                  "fontSize": 12,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "frame",
+                  "id": "d21zG",
+                  "name": "Extrait réglages",
+                  "width": 420,
+                  "fill": "$bg",
+                  "cornerRadius": 10,
+                  "stroke": "$line",
+                  "strokeWidth": 1,
+                  "layout": "vertical",
+                  "gap": 12,
+                  "padding": 18,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "XiTsE",
+                      "name": "Ligne",
+                      "width": "fill_container",
+                      "gap": 12,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "PwIkP",
+                          "name": "Textes",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "e4nIah",
+                              "name": "L",
+                              "fill": "$text",
+                              "content": "Compte YouTube de secours",
+                              "fontFamily": "$font",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "Mkaxl",
+                              "name": "État",
+                              "gap": 6,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "ellipse",
+                                  "id": "Map52",
+                                  "name": "Point",
+                                  "fill": "$warn",
+                                  "width": 7,
+                                  "height": 7
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "nen6F",
+                                  "name": "Txt",
+                                  "fill": "$warn",
+                                  "content": "Non connecté",
+                                  "fontFamily": "$font",
+                                  "fontSize": 11,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "kIAWl",
+                          "name": "Bouton Connecter",
+                          "fill": "$accent",
+                          "cornerRadius": 8,
+                          "padding": [
+                            7,
+                            14
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "PcUom",
+                              "name": "L",
+                              "fill": "#FFFFFF",
+                              "content": "Connecter",
+                              "fontFamily": "$font",
+                              "fontSize": 12,
+                              "fontWeight": "600"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "gO8g9",
+                      "name": "Explication",
+                      "width": "fill_container",
+                      "fill": "$panel",
+                      "cornerRadius": 8,
+                      "layout": "vertical",
+                      "gap": 6,
+                      "padding": 12,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "C5lMr",
+                          "name": "Étape",
+                          "fill": "$text",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "1. Une fenêtre privée de Brave s'ouvre sur la page Google.",
+                          "fontFamily": "$font",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "X3Pl8a",
+                          "name": "Étape",
+                          "fill": "$text",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "2. Connecte-toi avec ton adresse de secours (jamais ton compte principal).",
+                          "fontFamily": "$font",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "AgVok",
+                          "name": "Étape",
+                          "fill": "$text",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "3. La fenêtre se ferme seule : c'est fini.",
+                          "fontFamily": "$font",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "GL31w",
+                      "name": "Rappel navigation privée",
+                      "width": "fill_container",
+                      "fill": "#F5A5241A",
+                      "cornerRadius": 8,
+                      "stroke": "#F5A52455",
+                      "strokeWidth": 1,
+                      "gap": 8,
+                      "padding": 10,
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "qWAdy",
+                          "name": "I",
+                          "width": 15,
+                          "height": 15,
+                          "icon": "triangle-alert",
+                          "library": "lucide",
+                          "fill": "$warn"
+                        },
+                        {
+                          "type": "text",
+                          "id": "H8qbz",
+                          "name": "Txt",
+                          "fill": "$warn",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "Avant la première fois : brave://extensions › YouTube Downloader › Détails › « Autoriser en navigation privée ».",
+                          "fontFamily": "$font",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "Y1GZux",
+                      "name": "Note",
+                      "fill": "$muted",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Ton adresse et ton mot de passe se tapent sur la page de Google : le logiciel ne les voit jamais.",
+                      "fontFamily": "$font",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
               "id": "Ay49s",
               "name": "Bloc D · Icône près de l'horloge",
               "width": 260,
