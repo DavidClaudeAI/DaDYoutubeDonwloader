@@ -288,7 +288,10 @@ impl Memoire {
             f.write_all(&texte)?;
             f.sync_all()?;
         }
-        if chemin.exists() {
+        // L'ancien devient la copie… sauf s'il est abîmé : on ne remplace jamais une bonne copie par un fichier
+        // illisible (revue n° 1 : après une lecture sur la copie, la première écriture l'aurait détruite).
+        let ancien_lisible = fs::read(chemin).ok().is_some_and(|o| serde_json::from_slice::<Value>(&o).is_ok());
+        if ancien_lisible {
             fs::rename(chemin, bak(chemin))?;
         }
         fs::rename(&t, chemin)
@@ -397,6 +400,21 @@ pub(crate) mod tests {
         m.ecrire(&c).expect("écriture");
         fs::rename(&c, bak(&c)).expect("simule l'arrêt après le premier renommage");
         assert_eq!(Memoire::lire(&c).expect("copie"), m);
+    }
+
+    #[test]
+    fn apres_lecture_sur_la_copie_la_copie_n_est_pas_detruite() {
+        let t = Temp::nouveau("copie-gardee");
+        let c = t.0.join("etat.json");
+        let m = exemple();
+        m.ecrire(&c).expect("1");
+        m.ecrire(&c).expect("2 : la copie existe");
+        fs::write(&c, b"{ abime").expect("abîmer le principal");
+        let mut lue = Memoire::lire(&c).expect("lue sur la copie");
+        lue.actif = Some("p1".into());
+        lue.ecrire(&c).expect("nouvelle écriture");
+        // La copie est toujours une mémoire lisible, pas le fichier abîmé.
+        assert!(serde_json::from_slice::<Value>(&fs::read(bak(&c)).expect("copie")).is_ok());
     }
 
     #[test]

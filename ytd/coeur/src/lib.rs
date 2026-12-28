@@ -7,6 +7,7 @@ pub mod memoire;
 pub mod noms;
 pub mod projets;
 pub mod protocole;
+pub mod recette;
 pub mod refus;
 pub mod sources;
 pub mod travail;

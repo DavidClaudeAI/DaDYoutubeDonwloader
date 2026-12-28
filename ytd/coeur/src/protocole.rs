@@ -44,9 +44,11 @@ impl Demande {
         }
     }
 
-    /// Une demande qui change quelque chose : sa réponse est gardée pour l'idempotence.
+    /// Une demande qui change la mémoire : sa réponse est gardée pour l'idempotence. `ouvrir` et
+    /// `ouvrir_nouveau_projet` n'ont que des effets sur la fenêtre : jamais gardées, sinon une seconde ouverture
+    /// pourrait être avalée comme « déjà traitée » (revue n° 1, constat 5).
     fn modifie(&self) -> bool {
-        !matches!(self, Demande::Etat { .. } | Demande::Lancer)
+        !matches!(self, Demande::Etat { .. } | Demande::Lancer | Demande::Ouvrir | Demande::OuvrirNouveauProjet { .. })
     }
 }
 
@@ -83,7 +85,11 @@ pub fn lire(octets: &[u8]) -> Result<(String, Demande), Rejet> {
     let type_ = o.get("type").and_then(Value::as_str).ok_or_else(|| rejet(Some(id), "message_invalide", "type absent"))?;
     let champs = |permis: &[&str]| -> Result<(), Rejet> {
         match o.keys().find(|k| !["v", "id", "type"].contains(&k.as_str()) && !permis.contains(&k.as_str())) {
-            Some(k) => Err(rejet(Some(id), "message_invalide", &format!("champ inconnu « {k} »"))),
+            Some(k) => {
+                // Nom tronqué : une clé géante ne doit pas produire une réponse géante.
+                let court: String = k.chars().take(40).collect();
+                Err(rejet(Some(id), "message_invalide", &format!("champ inconnu « {court} »")))
+            }
             None => Ok(()),
         }
     };
@@ -239,8 +245,10 @@ pub fn traiter(
         }
     };
     let journal = format!("{} id {id}", demande.nom());
+    // Clé de rejeu = type + id : deux demandes de types différents ne se confondent jamais.
+    let cle_rejeu = format!("{}:{id}", demande.nom());
     if demande.modifie()
-        && let Some(r) = m.reponse_gardee(&id)
+        && let Some(r) = m.reponse_gardee(&cle_rejeu)
     {
         return Traitement { reponse: r.clone(), effets: Vec::new(), a_ecrire: false, journal: format!("{journal} (rejouée)") };
     }
@@ -292,7 +300,7 @@ pub fn traiter(
     };
     let a_ecrire = demande.modifie();
     if a_ecrire {
-        m.garder_reponse(&id, &reponse);
+        m.garder_reponse(&cle_rejeu, &reponse);
     }
     Traitement { reponse, effets, a_ecrire, journal }
 }
@@ -475,6 +483,36 @@ mod tests {
                              "secure": true, "httpOnly": true, "hostOnly": false});
         let t = envoyer(&mut m, json!({"v":1,"id":"k2","type":"cookies_secours","liste":[mauvais]}));
         assert_eq!(code(&t), Some("domaine_refuse"));
+    }
+
+    #[test]
+    fn ouvrir_n_est_jamais_avale_par_l_idempotence() {
+        let mut m = memoire();
+        let o = json!({"v":1,"id":"instance-42","type":"ouvrir"});
+        assert_eq!(envoyer(&mut m, o.clone()).effets, vec![Effet::Ouvrir]);
+        assert_eq!(envoyer(&mut m, o).effets, vec![Effet::Ouvrir], "même id : la fenêtre s'ouvre quand même");
+    }
+
+    #[test]
+    fn meme_id_types_differents_ne_se_confondent_pas() {
+        let mut m = memoire();
+        m.creer_projet("A", None, 0, |_| Ok(())).expect("a");
+        m.creer_projet("B", None, 0, |_| Ok(())).expect("b");
+        envoyer(&mut m, json!({"v":1,"id":"x","type":"choisir_actif","projetId":"p1"}));
+        let t = envoyer(&mut m, json!({"v":1,"id":"x","type":"ajouter","videoId":"dQw4w9WgXcQ","projetId":"p2"}));
+        assert_eq!(t.reponse["type"], "ajoutee");
+    }
+
+    #[test]
+    fn champ_inconnu_geant_reponse_bornee() {
+        let mut m = memoire();
+        let mut o = Map::new();
+        o.insert("v".into(), json!(1));
+        o.insert("id".into(), json!("g"));
+        o.insert("type".into(), json!("etat"));
+        o.insert("k".repeat(100_000), json!(1));
+        let t = envoyer(&mut m, Value::Object(o));
+        assert!(t.reponse.to_string().len() < 300);
     }
 
     #[test]

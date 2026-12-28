@@ -13,8 +13,8 @@ const DELAI_REPONSE = 15000;
 let port = null;
 let tentative = 0;
 let minuterie = null;
-// "connectee" | "reconnexion" | "introuvable" | "interdit"
-let liaison = "reconnexion";
+// "connexion" (en attente d'une première réponse) | "connectee" | "reconnexion" | "introuvable" | "interdit"
+let liaison = "connexion";
 let detailLiaison = "";
 let compteur = 0;
 // id → { message, resoudre, minuterie, rejouer }
@@ -60,11 +60,17 @@ function connecter() {
     }
     planifier();
   });
-  // Une réponse prouvera que la liaison marche ; on rejoue ce qui attendait.
-  liaison = "connectee";
+  // Seule une réponse prouvera que la liaison marche (`recevoir`) ; on rejoue ce qui attendait.
+  liaison = "connexion";
   detailLiaison = "";
   for (const a of enAttente.values()) {
-    if (a.rejouer) port.postMessage(a.message);
+    if (a.rejouer) {
+      try {
+        port.postMessage(a.message);
+      } catch {
+        // Le port vient de tomber : onDisconnect s'en occupe.
+      }
+    }
   }
 }
 
@@ -124,27 +130,56 @@ function demander(type, champs = {}, rejouer = false) {
 // ─── Compte de secours (D1) : connexion une fois, dans une fenêtre privée ───
 
 const CHAMPS_COOKIE = ["domain", "name", "value", "path", "secure", "httpOnly", "expirationDate", "hostOnly"];
-let fenetreSecours = null;
+const COOKIES_SESSION = ["SAPISID", "__Secure-3PSID", "SID", "LOGIN_INFO"];
 
+// La fenêtre de connexion est gardée dans le stockage de session : le service worker peut s'endormir pendant que
+// David tape son mot de passe (revue n° 1, constat 4).
+async function fenetreSecours() {
+  return (await chrome.storage.session.get("fenetreSecours")).fenetreSecours ?? null;
+}
+
+async function magasinPrive() {
+  return (await chrome.cookies.getAllCookieStores()).find((m) => m.id !== "0") ?? null;
+}
+
+// Toutes les fenêtres privées partagent UN SEUL magasin de cookies. Pour ne jamais prendre les cookies d'un autre
+// compte (le compte principal, par exemple), la connexion n'est ouverte que s'il n'existe aucune fenêtre privée et
+// qu'aucun cookie de session YouTube n'est déjà présent dans le magasin privé (revue n° 1, constat 4 ; D1).
 async function ouvrirConnexionSecours() {
   if (!(await chrome.extension.isAllowedIncognitoAccess())) {
     return { type: "erreur", code: "prive_non_autorise" };
   }
+  const privees = (await chrome.windows.getAll()).filter((w) => w.incognito);
+  if (privees.length > 0) return { type: "erreur", code: "fenetre_privee_deja_ouverte" };
   const url = "https://accounts.google.com/ServiceLogin?service=youtube&continue=" +
     encodeURIComponent("https://www.youtube.com/");
   const w = await chrome.windows.create({ incognito: true, url, focused: true });
-  fenetreSecours = w.id;
+  const magasin = await magasinPrive();
+  if (magasin) {
+    const deja = await chrome.cookies.getAll({ domain: "youtube.com", storeId: magasin.id });
+    if (deja.some((c) => COOKIES_SESSION.includes(c.name))) {
+      await chrome.windows.remove(w.id).catch(() => {});
+      return { type: "erreur", code: "session_privee_existante" };
+    }
+  }
+  await chrome.storage.session.set({ fenetreSecours: w.id });
   return { type: "ok" };
 }
 
 async function envoyerCookiesSecours() {
-  // Seulement le magasin de LA fenêtre privée ouverte par l'extension, jamais un autre.
-  if (fenetreSecours === null) return { type: "erreur", code: "fenetre_privee_absente" };
-  const onglets = (await chrome.tabs.query({ windowId: fenetreSecours })).map((t) => t.id);
-  const magasins = await chrome.cookies.getAllCookieStores();
-  const prive = magasins.find((m) => m.id !== "0" && m.tabIds.some((t) => onglets.includes(t)));
-  if (!prive) return { type: "erreur", code: "fenetre_privee_absente" };
-  const liste = (await chrome.cookies.getAll({ domain: "youtube.com", storeId: prive.id }))
+  const id = await fenetreSecours();
+  if (id === null) return { type: "erreur", code: "fenetre_privee_absente" };
+  let fenetre;
+  try {
+    fenetre = await chrome.windows.get(id);
+  } catch {
+    await chrome.storage.session.remove("fenetreSecours");
+    return { type: "erreur", code: "fenetre_privee_absente" };
+  }
+  if (!fenetre.incognito) return { type: "erreur", code: "fenetre_privee_absente" };
+  const magasin = await magasinPrive();
+  if (!magasin) return { type: "erreur", code: "fenetre_privee_absente" };
+  const liste = (await chrome.cookies.getAll({ domain: "youtube.com", storeId: magasin.id }))
     .map((c) => Object.fromEntries(CHAMPS_COOKIE.filter((k) => k in c).map((k) => [k, c[k]])));
   if (!liste.some((c) => c.name === "SAPISID" || c.name === "__Secure-3PSID")) {
     return { type: "erreur", code: "pas_connecte" };
@@ -155,9 +190,9 @@ async function envoyerCookiesSecours() {
 }
 
 async function fermerConnexionSecours() {
-  if (fenetreSecours === null) return { type: "ok" };
-  const id = fenetreSecours;
-  fenetreSecours = null;
+  const id = await fenetreSecours();
+  await chrome.storage.session.remove("fenetreSecours");
+  if (id === null) return { type: "ok" };
   try {
     await chrome.windows.remove(id);
     return { type: "ok" };

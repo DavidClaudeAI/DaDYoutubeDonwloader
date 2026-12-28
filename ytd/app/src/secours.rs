@@ -3,7 +3,7 @@
 //! tous les chemins, et balayée au démarrage). Leurs valeurs sont déclarées au journal pour y être masquées.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use windows::Win32::Foundation::{HLOCAL, LocalFree};
 use windows::Win32::Security::Cryptography::{
@@ -37,12 +37,74 @@ fn dpapi(entree: &[u8], chiffrer: bool) -> std::io::Result<Vec<u8>> {
 /// Garde les cookies reçus de l'extension (remplace les précédents).
 pub fn garder(liste: &[Cookie]) -> std::io::Result<()> {
     journal::proteger(liste.iter().map(|c| c.valeur.clone()));
-    let clair = cookies::en_netscape(liste);
-    let chiffre = dpapi(clair.as_bytes(), true)?;
+    let mut clair = cookies::en_netscape(liste).into_bytes();
+    let chiffre = dpapi(&clair, true);
+    // Le texte en clair ne traîne pas en mémoire après le chiffrement.
+    for o in clair.iter_mut() {
+        // Écriture volatile : le compilateur ne peut pas la supprimer comme inutile.
+        unsafe { std::ptr::write_volatile(o, 0) };
+    }
+    let chiffre = chiffre?;
     fs::create_dir_all(config::dossier_donnees())?;
     let tmp = chemin().with_extension("bin.tmp");
     fs::write(&tmp, chiffre)?;
     fs::rename(&tmp, chemin())
+}
+
+/// Le texte Netscape déchiffré, s'il y a un compte de secours connecté.
+fn lire() -> Option<String> {
+    let chiffre = fs::read(chemin()).ok()?;
+    let clair = dpapi(&chiffre, false).ok()?;
+    let texte = String::from_utf8(clair).ok()?;
+    // Les valeurs relues sont masquées dans le journal pour toute la vie du processus.
+    journal::proteger(
+        texte.lines().filter(|l| !l.starts_with("# ")).filter_map(|l| l.rsplit('\t').next().map(str::to_string)),
+    );
+    Some(texte)
+}
+
+/// Au démarrage : déclare au journal les valeurs gardées, pour qu'elles y soient masquées dès la première ligne.
+pub fn proteger_valeurs() {
+    let _ = lire();
+}
+
+/// Un compte de secours est-il connecté ?
+pub fn connecte() -> bool {
+    chemin().exists()
+}
+
+/// Efface le compte de secours (bouton « Effacer » des réglages, ou cookies refusés par YouTube).
+pub fn effacer() -> std::io::Result<()> {
+    match fs::remove_file(chemin()) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// Copie en clair pour un essai yt-dlp, effacée quand la garde disparaît (succès, échec, annulation, panique).
+#[derive(Debug)]
+pub struct CopieEssai(PathBuf);
+
+impl CopieEssai {
+    pub fn chemin(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for CopieEssai {
+    fn drop(&mut self) {
+        if let Err(e) = ytd_coeur::travail::supprimer_avec_reessais(&self.0) {
+            journal::ecrire("moteur", &format!("⚠️ copie de cookies NON effacée ({e})"));
+        }
+    }
+}
+
+/// Écrit la copie d'essai dans le dossier de travail, sous `cookies-<préfixe>.txt` (balayé au démarrage).
+pub fn copie_pour_essai(dossier_travail: &Path, prefixe: &str) -> Option<CopieEssai> {
+    let texte = lire()?;
+    let c = dossier_travail.join(format!("{}{prefixe}.txt", ytd_coeur::travail::PREFIXE_COOKIES));
+    fs::write(&c, texte).ok()?;
+    Some(CopieEssai(c))
 }
 
 #[cfg(test)]

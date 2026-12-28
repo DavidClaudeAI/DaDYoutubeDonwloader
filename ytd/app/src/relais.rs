@@ -56,9 +56,29 @@ fn lire_message(entree: &mut impl io::Read) -> io::Result<Option<Result<Vec<u8>,
     Ok(Some(Ok(corps)))
 }
 
-/// Connexion au logiciel, après vérification que c'est bien lui qui sert le tube.
-fn connecter(nom_tube: &str, exe: &Path) -> Result<File, &'static str> {
-    let t = tube::se_connecter(nom_tube).map_err(|_| "logiciel_ferme")?;
+/// Connexion au logiciel, après vérification que c'est bien lui qui sert le tube : propriétaire = notre SID, et
+/// exécutable serveur = le nôtre. Rien n'écoute → « fermé » ; tout autre refus → « injoignable » (rien n'est transmis
+/// ni lancé).
+fn connecter(nom_tube: &str, exe: &Path, sid: &str) -> Result<File, &'static str> {
+    let t = match tube::se_connecter(nom_tube) {
+        Ok(t) => t,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Err("logiciel_ferme"),
+        Err(e) => {
+            journal::ecrire("relais", &format!("tube injoignable ({e})"));
+            return Err("logiciel_injoignable");
+        }
+    };
+    match systeme::proprietaire_du_tube(&t) {
+        Ok(p) if p == sid => {}
+        Ok(_) => {
+            journal::ecrire("relais", "tube appartenant à un autre compte : refus");
+            return Err("logiciel_injoignable");
+        }
+        Err(e) => {
+            journal::ecrire("relais", &format!("propriétaire du tube invérifiable ({e}) : refus"));
+            return Err("logiciel_injoignable");
+        }
+    }
     match systeme::chemin_serveur_du_tube(&t) {
         Ok(serveur) if systeme::meme_executable(&serveur, exe) => Ok(t),
         Ok(serveur) => {
@@ -81,6 +101,8 @@ fn lancer_logiciel(exe: &Path) -> io::Result<()> {
     let lancer = |flags| {
         Command::new(exe)
             .arg("--demarrage")
+            // Pas le dossier courant de Brave.
+            .current_dir(exe.parent().unwrap_or(Path::new(r"C:\")))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -120,6 +142,7 @@ pub fn executer(args: &[String]) -> i32 {
         return 1;
     };
     let nom_tube = config::nom_tube(&sid);
+    systeme::entrees_sorties_non_heritables();
     journal::ecrire("relais", "départ");
     let mut entree = io::stdin().lock();
     let mut sortie = io::stdout().lock();
@@ -140,17 +163,24 @@ pub fn executer(args: &[String]) -> i32 {
             let _ = repondre(&mut sortie, &protocole::erreur(None, "message_invalide", "message trop gros"));
             continue;
         };
-        let id = protocole::id_de(&demande);
-        let est_lancer = serde_json::from_slice::<serde_json::Value>(&demande)
-            .ok()
-            .is_some_and(|v| v.get("type").and_then(|t| t.as_str()) == Some("lancer"));
+        // Le relais valide comme le logiciel : un message invalide est refusé ici, sans rien lancer (G2, G15 ;
+        // revue n° 1, constat 8).
+        let (id, est_lancer) = match protocole::lire(&demande) {
+            Ok((id, d)) => (Some(id), matches!(d, protocole::Demande::Lancer)),
+            Err(r) => {
+                if repondre(&mut sortie, &protocole::erreur(r.id.as_deref(), r.code, &r.message)).is_err() {
+                    return 0;
+                }
+                continue;
+            }
+        };
 
         // Pourquoi on n'a pas de réponse : rien n'écoute (« fermé »), ou un autre programme sert le tube
         // (« injoignable » : on ne lui transmet rien et on ne lance rien).
         let mut raison = "logiciel_ferme";
         let tenter = |connexion: &mut Option<File>, raison: &mut &'static str| {
             if connexion.is_none() {
-                match connecter(&nom_tube, &exe) {
+                match connecter(&nom_tube, &exe, &sid) {
                     Ok(t) => *connexion = Some(t),
                     Err(r) => {
                         if r == "logiciel_injoignable" {

@@ -64,8 +64,12 @@ impl Drop for Verrou {
 /// Prend le verrou nommé. `None` si une autre instance le tient déjà.
 pub fn prendre_verrou(nom: &str) -> io::Result<Option<Verrou>> {
     unsafe {
-        let h = CreateMutexW(None, true, &HSTRING::from(nom)).map_err(io::Error::other)?;
-        if GetLastError() == ERROR_ALREADY_EXISTS {
+        // Le HSTRING vit jusqu'après la lecture de GetLastError (revue n° 1).
+        let nom_large = HSTRING::from(nom);
+        let h = CreateMutexW(None, true, &nom_large).map_err(io::Error::other)?;
+        let deja = GetLastError() == ERROR_ALREADY_EXISTS;
+        drop(nom_large);
+        if deja {
             let _ = CloseHandle(h);
             return Ok(None);
         }
@@ -127,6 +131,69 @@ pub fn attendre_client(tube: &File) -> io::Result<()> {
             Err(e) if e.code() == ERROR_PIPE_CONNECTED.to_hresult() => Ok(()),
             Err(e) => Err(io::Error::other(e)),
         }
+    }
+}
+
+/// Le relais ne doit pas faire hériter ses entrées-sorties (les tuyaux de Brave) au logiciel qu'il lance : sinon,
+/// si le relais meurt, Brave ne le voit pas tant que le logiciel vit (revue n° 1, constat 3).
+pub fn entrees_sorties_non_heritables() {
+    use windows::Win32::Foundation::{HANDLE_FLAG_INHERIT, HANDLE_FLAGS, SetHandleInformation};
+    use windows::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE};
+    for n in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+        unsafe {
+            if let Ok(h) = GetStdHandle(n)
+                && !h.is_invalid()
+                && !h.0.is_null()
+            {
+                let _ = SetHandleInformation(h, HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0));
+            }
+        }
+    }
+}
+
+/// Libère une instance du tube après un client parti (elle peut resservir).
+pub fn deconnecter(tube: &File) {
+    unsafe {
+        let _ = windows::Win32::System::Pipes::DisconnectNamedPipe(HANDLE(tube.as_raw_handle()));
+    }
+}
+
+/// Attend qu'une instance du tube se libère (`WaitNamedPipeW`).
+pub fn attendre_instance_libre(nom: &str, millisecondes: u32) {
+    unsafe {
+        let _ = windows::Win32::System::Pipes::WaitNamedPipeW(&HSTRING::from(nom), millisecondes);
+    }
+}
+
+/// Le SID du propriétaire du tube auquel on est connecté (revue n° 1, constat 2 : vérifié en plus du chemin de
+/// l'exécutable serveur).
+pub fn proprietaire_du_tube(tube: &File) -> io::Result<String> {
+    use windows::Win32::Security::Authorization::{GetSecurityInfo, SE_KERNEL_OBJECT};
+    use windows::Win32::Security::{OWNER_SECURITY_INFORMATION, PSID};
+    unsafe {
+        let mut proprietaire = PSID::default();
+        let mut sd = PSECURITY_DESCRIPTOR::default();
+        let r = GetSecurityInfo(
+            HANDLE(tube.as_raw_handle()),
+            SE_KERNEL_OBJECT,
+            OWNER_SECURITY_INFORMATION,
+            Some(&mut proprietaire),
+            None,
+            None,
+            None,
+            Some(&mut sd),
+        );
+        if r.is_err() {
+            return Err(io::Error::other(format!("GetSecurityInfo : {r:?}")));
+        }
+        let mut texte = PWSTR::null();
+        let c = ConvertSidToStringSidW(proprietaire, &mut texte);
+        let s = c.map_err(io::Error::other).and_then(|()| texte.to_string().map_err(io::Error::other));
+        if !texte.is_null() {
+            let _ = LocalFree(Some(HLOCAL(texte.0.cast())));
+        }
+        let _ = LocalFree(Some(HLOCAL(sd.0)));
+        s
     }
 }
 

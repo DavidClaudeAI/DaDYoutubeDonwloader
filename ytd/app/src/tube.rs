@@ -42,33 +42,51 @@ pub fn ecrire_trame(w: &mut impl Write, corps: &[u8]) -> io::Result<()> {
 pub fn se_connecter(nom: &str) -> io::Result<File> {
     const SECURITY_SQOS_PRESENT: u32 = 0x0010_0000;
     const SECURITY_IDENTIFICATION: u32 = 1 << 16;
-    OpenOptions::new().read(true).write(true).security_qos_flags(SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION).open(nom)
+    const ERROR_PIPE_BUSY: i32 = 231;
+    let ouvrir = || {
+        OpenOptions::new().read(true).write(true).security_qos_flags(SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION).open(nom)
+    };
+    match ouvrir() {
+        // Toutes les instances sont occupées un court instant : on attend une instance libre (2 s au plus).
+        Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY) => {
+            systeme::attendre_instance_libre(nom, 2000);
+            ouvrir()
+        }
+        r => r,
+    }
 }
 
 /// Le serveur du tube : une instance par client, chacun servi dans son fil. `traiter` reçoit une trame et rend la
-/// réponse. La première instance est créée avec `FILE_FLAG_FIRST_PIPE_INSTANCE` : si le tube existe déjà, échec.
+/// réponse.
+///
+/// Le nom du tube n'est **jamais** libre (revue n° 1, constat 2) : la première instance est exclusive
+/// (`FILE_FLAG_FIRST_PIPE_INSTANCE`), et l'instance suivante est créée **avant** que le client connecté soit confié à
+/// son fil. Tant qu'une de nos instances existe, un autre compte ne peut pas en créer une (il lui faudrait le droit
+/// de création d'instance, que notre descripteur ne donne qu'à notre SID). Si le fil du tube meurt, le logiciel
+/// s'arrête : un logiciel sourd qui tient le verrou serait pire.
 pub fn servir(nom: String, sid: String, traiter: Traiteur) -> io::Result<()> {
     let premiere = systeme::creer_instance_tube(&nom, &sid, true)?;
     std::thread::Builder::new().name("tube".into()).spawn(move || {
-        let mut suivante = Some(premiere);
+        let mut ecoute = premiere;
         loop {
-            let tube = match suivante.take() {
-                Some(t) => t,
-                None => match systeme::creer_instance_tube(&nom, &sid, false) {
-                    Ok(t) => t,
-                    Err(e) => {
-                        journal::ecrire("logiciel", &format!("tube : création impossible ({e})"));
-                        std::thread::sleep(std::time::Duration::from_secs(1));
-                        continue;
-                    }
-                },
-            };
-            if let Err(e) = systeme::attendre_client(&tube) {
+            if let Err(e) = systeme::attendre_client(&ecoute) {
+                // Client parti trop tôt : on libère l'instance et on la réutilise (le nom reste à nous).
                 journal::ecrire("logiciel", &format!("tube : connexion ratée ({e})"));
+                systeme::deconnecter(&ecoute);
                 continue;
             }
+            let suivante = loop {
+                match systeme::creer_instance_tube(&nom, &sid, false) {
+                    Ok(t) => break t,
+                    Err(e) => {
+                        journal::ecrire("logiciel", &format!("tube : nouvelle instance impossible ({e})"));
+                        std::thread::sleep(std::time::Duration::from_millis(500));
+                    }
+                }
+            };
+            let client = std::mem::replace(&mut ecoute, suivante);
             let traiter = Arc::clone(&traiter);
-            let _ = std::thread::Builder::new().name("client".into()).spawn(move || servir_client(tube, traiter));
+            let _ = std::thread::Builder::new().name("client".into()).spawn(move || servir_client(client, traiter));
         }
     })?;
     Ok(())
@@ -135,6 +153,25 @@ mod tests {
         let nom = nom_unique("premier");
         let _t = systeme::creer_instance_tube(&nom, &sid, true).expect("premier");
         assert!(systeme::creer_instance_tube(&nom, &sid, true).is_err());
+    }
+
+    /// G1 : un appelant anonyme (jeton anonyme, comme un autre compte sans droit) ne peut pas ouvrir le tube.
+    #[test]
+    fn g1_un_jeton_anonyme_ne_peut_pas_ouvrir_le_tube() {
+        use windows::Win32::Security::{ImpersonateAnonymousToken, RevertToSelf};
+        use windows::Win32::System::Threading::GetCurrentThread;
+        let sid = systeme::sid_utilisateur().expect("sid");
+        let nom = nom_unique("anonyme");
+        servir(nom.clone(), sid, Arc::new(|d: &[u8]| d.to_vec())).expect("serveur");
+        assert!(se_connecter(&nom).is_ok(), "notre compte, lui, peut");
+        let fil = std::thread::spawn(move || {
+            unsafe { ImpersonateAnonymousToken(GetCurrentThread()) }.expect("jeton anonyme");
+            let r = se_connecter(&nom);
+            let _ = unsafe { RevertToSelf() };
+            r.map(|_| ())
+        });
+        let r = fil.join().expect("fil");
+        assert!(r.is_err(), "ouverture anonyme refusée");
     }
 
     #[test]

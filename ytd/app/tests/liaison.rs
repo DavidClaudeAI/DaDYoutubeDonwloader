@@ -291,3 +291,153 @@ fn g1_faux_serveur_du_tube_ne_recoit_rien() {
     assert_eq!(rep["type"], "logiciel_injoignable", "{rep}");
     assert_eq!(recu.recv_timeout(Duration::from_secs(5)).unwrap_or(0), 0, "le faux serveur n'a rien reçu");
 }
+
+fn sid() -> String {
+    String::from_utf8_lossy(&Command::new("whoami").args(["/user", "/fo", "csv", "/nh"]).output().expect("whoami").stdout)
+        .trim()
+        .rsplit(',')
+        .next()
+        .expect("sid")
+        .trim_matches('"')
+        .to_string()
+}
+
+/// Un faux serveur qui tient le tube d'une instance d'essai, tant que la valeur rendue vit.
+fn faux_tube(essai: &Essai) -> std::fs::File {
+    use std::os::windows::io::FromRawHandle;
+    use windows::Win32::Storage::FileSystem::{FILE_FLAGS_AND_ATTRIBUTES, PIPE_ACCESS_DUPLEX};
+    use windows::Win32::System::Pipes::{CreateNamedPipeW, PIPE_TYPE_BYTE, PIPE_WAIT};
+    use windows::core::HSTRING;
+    let nom = format!(r"\\.\pipe\ytd-{}-essai-{}", sid(), essai.suffixe);
+    let h = unsafe {
+        CreateNamedPipeW(&HSTRING::from(nom), FILE_FLAGS_AND_ATTRIBUTES(PIPE_ACCESS_DUPLEX.0), PIPE_TYPE_BYTE | PIPE_WAIT, 1, 4096, 4096, 0, None)
+    };
+    assert!(!h.is_invalid(), "faux tube");
+    unsafe { std::fs::File::from_raw_handle(h.0) }
+}
+
+/// Revue n° 1, constat 7 : si le tube est déjà pris, le logiciel refuse de démarrer (première instance exclusive).
+#[test]
+fn tube_deja_pris_le_logiciel_refuse_de_demarrer() {
+    let essai = Essai::nouveau("pris");
+    let _faux = faux_tube(&essai);
+    let s = essai.commande().arg("--demarrage").output().expect("logiciel");
+    assert!(!s.status.success(), "doit refuser");
+    assert!(essai.journal().contains("tube impossible"), "{}", essai.journal());
+}
+
+/// G12 : le logiciel lancé par le relais n'ouvre pas la fenêtre.
+#[test]
+fn g12_lance_par_le_relais_sans_fenetre() {
+    let essai = Essai::nouveau("sansfen");
+    let mut r = Relais::lancer(&essai, ORIGINE);
+    r.envoyer(&json!({"v":1,"id":"l1","type":"lancer"}));
+    assert_eq!(r.recevoir(Duration::from_secs(5)).expect("démarrage")["type"], "demarrage_en_cours");
+    assert_eq!(r.recevoir(Duration::from_secs(15)).expect("état")["type"], "etat");
+    let j = essai.journal();
+    assert!(j.contains("départ (fenêtre : non)"), "{j}");
+    assert!(!j.contains("effet : ouvrir"), "{j}");
+}
+
+/// Revue n° 1, constats 2 et 7 : `lancer` face à un faux serveur ne lance rien.
+#[test]
+fn lancer_face_a_un_faux_serveur_ne_lance_rien() {
+    let essai = Essai::nouveau("fauxl");
+    let _faux = faux_tube(&essai);
+    let mut r = Relais::lancer(&essai, ORIGINE);
+    let rep = r.echanger(json!({"v":1,"id":"l1","type":"lancer"}));
+    assert_eq!(rep["type"], "logiciel_injoignable", "{rep}");
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(essai.pid_logiciel().is_none(), "aucun logiciel lancé");
+}
+
+/// G2, G15 (revue n° 1, constat 8) : un `lancer` invalide est refusé par le relais sans rien lancer.
+#[test]
+fn lancer_invalide_ne_lance_rien() {
+    let essai = Essai::nouveau("linv");
+    let mut r = Relais::lancer(&essai, ORIGINE);
+    for m in [
+        json!({"v":2,"id":"a","type":"lancer"}),
+        json!({"v":1,"type":"lancer"}),
+        json!({"v":1,"id":"b","type":"lancer","chemin":"C:\\x"}),
+    ] {
+        let rep = r.echanger(m.clone());
+        assert_eq!(rep["type"], "erreur", "{m} → {rep}");
+    }
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(essai.pid_logiciel().is_none(), "aucun logiciel lancé");
+}
+
+/// Revue n° 1, constat 3 : si le relais meurt après avoir lancé le logiciel, Brave le voit tout de suite (le
+/// logiciel n'a pas hérité de ses tuyaux).
+#[test]
+fn relais_mort_brave_le_voit_meme_si_le_logiciel_vit() {
+    let essai = Essai::nouveau("herit");
+    let mut r = Relais::lancer(&essai, ORIGINE);
+    r.envoyer(&json!({"v":1,"id":"l1","type":"lancer"}));
+    let _ = r.recevoir(Duration::from_secs(5));
+    assert_eq!(r.recevoir(Duration::from_secs(15)).expect("état")["type"], "etat");
+    let _ = r.enfant.kill();
+    let _ = r.enfant.wait();
+    // Le fil de lecture finit quand la sortie se ferme : le canal se déconnecte.
+    let debut = Instant::now();
+    let ferme = loop {
+        match r.reponses.recv_timeout(Duration::from_millis(100)) {
+            Err(mpsc::RecvTimeoutError::Disconnected) => break true,
+            _ if debut.elapsed() > Duration::from_secs(3) => break false,
+            _ => {}
+        }
+    };
+    assert!(ferme, "la sortie du relais s'est fermée malgré le logiciel vivant");
+    assert!(essai.pid_logiciel().is_some());
+}
+
+/// Deux relais en même temps (Brave en lance un par connexion) : chacun reçoit ses réponses.
+#[test]
+fn deux_relais_en_meme_temps() {
+    let essai = Essai::nouveau("deux");
+    let mut l = essai.commande().arg("--demarrage").spawn().expect("logiciel");
+    assert!(attendre(|| essai.pid_logiciel().is_some(), Duration::from_secs(10)));
+    std::thread::sleep(Duration::from_millis(300));
+    let mut a = Relais::lancer(&essai, ORIGINE);
+    let mut b = Relais::lancer(&essai, ORIGINE);
+    for i in 0..10 {
+        a.envoyer(&json!({"v":1,"id":format!("a{i}"),"type":"etat"}));
+        b.envoyer(&json!({"v":1,"id":format!("b{i}"),"type":"etat"}));
+    }
+    for i in 0..10 {
+        assert_eq!(a.recevoir(Duration::from_secs(10)).expect("a")["id"], format!("a{i}"));
+        assert_eq!(b.recevoir(Duration::from_secs(10)).expect("b")["id"], format!("b{i}"));
+    }
+    let _ = l.kill();
+    let _ = l.wait();
+}
+
+/// Une trame coupée au milieu (Brave fermé brutalement) : le relais s'arrête proprement.
+#[test]
+fn trame_coupee_arret_propre() {
+    let essai = Essai::nouveau("coupe");
+    let mut enfant = essai
+        .commande()
+        .arg(ORIGINE)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("relais");
+    let mut entree = enfant.stdin.take().expect("stdin");
+    let _ = entree.write_all(&[50, 0, 0, 0, b'{', b'"']);
+    let _ = entree.flush();
+    drop(entree);
+    let debut = Instant::now();
+    let fini = loop {
+        if let Ok(Some(_)) = enfant.try_wait() {
+            break true;
+        }
+        if debut.elapsed() > Duration::from_secs(5) {
+            break false;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert!(fini, "le relais s'est arrêté");
+}

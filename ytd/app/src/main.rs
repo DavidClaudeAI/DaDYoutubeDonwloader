@@ -8,7 +8,11 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
 mod config;
+mod disque;
 mod journal;
+mod moteur;
+mod outils;
+mod processus;
 mod relais;
 mod secours;
 mod service;
@@ -21,6 +25,13 @@ use serde_json::json;
 use ytd_coeur::protocole::{self, Effet};
 
 fn main() {
+    // Une panique va au journal (jamais sur la sortie du relais, qui ne porte que le protocole), puis arrête tout :
+    // un logiciel à moitié vivant (verrou tenu, tube sourd) serait pire qu'un arrêt franc (revue n° 1, constat 10).
+    std::panic::set_hook(Box::new(|info| {
+        let ou = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
+        journal::ecrire("panique", &format!("arrêt sur panique à {ou}"));
+        std::process::exit(101);
+    }));
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().is_some_and(|a| a.starts_with("chrome-extension://")) {
         std::process::exit(relais::executer(&args));
@@ -32,7 +43,8 @@ fn main() {
 /// Réveille l'instance qui tourne déjà (seconde ouverture par David).
 fn reveiller_instance(nom_tube: &str) {
     if let Ok(mut t) = tube::se_connecter(nom_tube) {
-        let demande = json!({"v": protocole::VERSION, "id": format!("instance-{}", std::process::id()), "type": "ouvrir"});
+        let id = format!("instance-{}-{}", std::process::id(), service::maintenant());
+        let demande = json!({"v": protocole::VERSION, "id": id, "type": "ouvrir"});
         let _ = tube::ecrire_trame(&mut t, demande.to_string().as_bytes());
         let _ = tube::lire_trame(&mut t);
     }
@@ -58,14 +70,35 @@ fn logiciel(au_demarrage: bool) -> i32 {
     journal::ecrire("logiciel", &format!("départ (fenêtre : {})", if au_demarrage { "non" } else { "oui" }));
 
     let (envoi, reception) = mpsc::channel::<Effet>();
-    let service = match service::Service::demarrer(config::chemin_memoire(), envoi) {
+    secours::proteger_valeurs();
+    let service = match service::Service::demarrer(config::chemin_memoire(), envoi, Box::new(secours::garder)) {
         Ok(s) => Arc::new(s),
         Err(e) => {
             journal::ecrire("logiciel", &format!("démarrage refusé : {e}"));
             return 2;
         }
     };
-    service.modifier(|m| m.apres_redemarrage(service::maintenant(), |_| false));
+    moteur::remettre_d_aplomb(&service);
+    let outils = outils::Outils::trouver();
+    let moteur = moteur::Moteur::nouveau(
+        Arc::clone(&service),
+        outils,
+        // Le journal ne reçoit ni titre ni identifiant de vidéo (cadrage §6.4) : seulement la nature de l'événement.
+        Box::new(|e| {
+            let nature = match e {
+                moteur::Evenement::Rangee { .. } => "vidéo rangée",
+                moteur::Evenement::Erreur { .. } => "vidéo en erreur",
+            };
+            journal::ecrire("moteur", &format!("événement : {nature}"));
+        }),
+    );
+    {
+        let m = Arc::clone(&moteur);
+        std::thread::spawn(move || {
+            m.outils().vider_cache();
+            m.demarrer();
+        });
+    }
 
     let s = Arc::clone(&service);
     if let Err(e) = tube::servir(nom_tube, sid, Arc::new(move |d: &[u8]| s.traiter_message(d))) {
@@ -74,10 +107,8 @@ fn logiciel(au_demarrage: bool) -> i32 {
     }
     for e in reception {
         journal::ecrire("logiciel", &format!("effet : {}", nom_effet(&e)));
-        if let Effet::CookiesSecours(liste) = &e
-            && let Err(err) = secours::garder(liste)
-        {
-            journal::ecrire("logiciel", &format!("cookies du compte de secours non gardés ({err})"));
+        if matches!(e, Effet::FileChangee) {
+            moteur.reveiller();
         }
     }
     0

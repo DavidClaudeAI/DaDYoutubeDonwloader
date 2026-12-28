@@ -29,7 +29,10 @@ fn avec_suffixe(base: String) -> String {
 
 /// `%LOCALAPPDATA%\YTD` (ou `YTD-essai-<suffixe>`).
 pub fn dossier_donnees() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    // Jamais le dossier temporaire (partageable) : %LOCALAPPDATA%, sinon %USERPROFILE%\AppData\Local.
+    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| {
+        std::env::var_os("USERPROFILE").map(|u| PathBuf::from(u).join("AppData").join("Local")).unwrap_or_default()
+    });
     base.join(avec_suffixe("YTD".into()))
 }
 

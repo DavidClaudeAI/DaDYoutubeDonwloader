@@ -5,16 +5,26 @@ use std::sync::mpsc::Sender;
 use std::sync::{Mutex, MutexGuard};
 
 use ytd_coeur::memoire::ErreurLecture;
+use ytd_coeur::cookies::Cookie;
 use ytd_coeur::protocole::{self, Effet};
 use ytd_coeur::{Memoire, sources};
 
 use crate::journal;
 
-#[derive(Debug)]
+/// Garde les cookies du compte de secours (chiffrement DPAPI en production, simulé dans les tests).
+pub type GarderCookies = Box<dyn Fn(&[Cookie]) -> std::io::Result<()> + Send + Sync>;
+
 pub struct Service {
     memoire: Mutex<Memoire>,
     chemin: PathBuf,
     effets: Mutex<Sender<Effet>>,
+    garder_cookies: GarderCookies,
+}
+
+impl std::fmt::Debug for Service {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Service").field("chemin", &self.chemin).finish_non_exhaustive()
+    }
 }
 
 pub fn maintenant() -> u64 {
@@ -23,38 +33,49 @@ pub fn maintenant() -> u64 {
 
 impl Service {
     /// Lit la mémoire (ou refuse de démarrer à vide, cadrage §6.4) et remet la file d'aplomb.
-    pub fn demarrer(chemin: PathBuf, effets: Sender<Effet>) -> Result<Service, ErreurLecture> {
+    pub fn demarrer(chemin: PathBuf, effets: Sender<Effet>, garder_cookies: GarderCookies) -> Result<Service, ErreurLecture> {
         let m = Memoire::lire(&chemin)?;
-        Ok(Service { memoire: Mutex::new(m), chemin, effets: Mutex::new(effets) })
+        Ok(Service { memoire: Mutex::new(m), chemin, effets: Mutex::new(effets), garder_cookies })
     }
 
     fn verrou(&self) -> MutexGuard<'_, Memoire> {
         self.memoire.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Modifie la mémoire puis l'écrit sur disque et régénère les `sources.txt` touchés.
+    /// Lecture seule de la mémoire.
+    pub fn lire<R>(&self, f: impl FnOnce(&Memoire) -> R) -> R {
+        f(&self.verrou())
+    }
+
+    /// Avancement d'une étape : en mémoire seulement (pas d'écriture sur disque à chaque pourcent).
+    pub fn progression(&self, cle: u64, p: f32) {
+        self.verrou().progression(cle, p);
+    }
+
+    /// Modifie la mémoire puis l'écrit sur disque et régénère les `sources.txt` touchés. Un échec d'écriture est
+    /// journalisé : le moteur continue, la mémoire vive fait foi jusqu'à la prochaine écriture réussie.
     pub fn modifier<R>(&self, f: impl FnOnce(&mut Memoire) -> R) -> R {
         let mut m = self.verrou();
-        let avant: Vec<(String, String)> = m.projets.iter().map(|p| (p.id.clone(), m.sources(&p.id))).collect();
+        let avant = m.clone();
         let r = f(&mut m);
-        self.ecrire(&m);
-        for p in &m.projets {
-            let nouvelles = m.sources(&p.id);
-            if avant.iter().any(|(id, s)| id == &p.id && s == &nouvelles) {
-                continue;
-            }
-            let chemin = std::path::Path::new(&p.dossier).join(sources::NOM_FICHIER);
-            // Un échec d'écriture des sources ne fait jamais échouer une vidéo (cadrage §6.4).
-            if let Err(e) = sources::ecrire_atomique(&chemin, &m.fichier_sources(&p.id)) {
-                journal::ecrire("logiciel", &format!("sources.txt du projet {} non écrit ({e})", p.id));
-            }
+        if let Err(e) = m.ecrire(&self.chemin) {
+            journal::ecrire("logiciel", &format!("mémoire non écrite ({e})"));
         }
+        Self::regenerer_sources(&avant, &m);
         r
     }
 
-    fn ecrire(&self, m: &Memoire) {
-        if let Err(e) = m.ecrire(&self.chemin) {
-            journal::ecrire("logiciel", &format!("mémoire non écrite ({e})"));
+    /// Réécrit `sources.txt` des projets dont la liste a changé. Un échec ne fait jamais échouer une vidéo (§6.4).
+    fn regenerer_sources(avant: &Memoire, apres: &Memoire) {
+        for p in &apres.projets {
+            let nouvelles = apres.sources(&p.id);
+            if avant.projet(&p.id).is_some() && avant.sources(&p.id) == nouvelles {
+                continue;
+            }
+            let chemin = std::path::Path::new(&p.dossier).join(sources::NOM_FICHIER);
+            if let Err(e) = sources::ecrire_atomique(&chemin, &apres.fichier_sources(&p.id)) {
+                journal::ecrire("logiciel", &format!("sources.txt du projet {} non écrit ({e})", p.id));
+            }
         }
     }
 
@@ -63,19 +84,109 @@ impl Service {
     }
 
     /// Traite un message venu du tube (extension via le relais, ou seconde instance).
+    ///
+    /// Un succès n'est annoncé qu'une fois acquis : la mémoire est écrite (et les cookies du compte de secours
+    /// chiffrés) **avant** la réponse ; en cas d'échec, la mémoire revient à l'état d'avant et l'extension reçoit une
+    /// erreur claire (revue n° 1, constat 1).
     pub fn traiter_message(&self, octets: &[u8]) -> Vec<u8> {
-        let t = {
+        let (reponse, effets) = {
             let mut m = self.verrou();
-            protocole::traiter(&mut m, octets, maintenant(), |d| std::fs::create_dir_all(d).map_err(|e| e.to_string()))
+            let avant = m.clone();
+            let mut t = protocole::traiter(&mut m, octets, maintenant(), |d| {
+                std::fs::create_dir_all(d).map_err(|e| e.to_string())
+            });
+            journal::ecrire("logiciel", &t.journal);
+            let id = t.reponse.get("id").and_then(|i| i.as_str()).map(str::to_string);
+            let mut echec: Option<(&str, String)> = None;
+            if let Some(Effet::CookiesSecours(liste)) = t.effets.iter().find(|e| matches!(e, Effet::CookiesSecours(_)))
+                && let Err(e) = (self.garder_cookies)(liste)
+            {
+                echec = Some(("cookies_non_gardes", format!("cookies du compte de secours non gardés ({e})")));
+            }
+            if echec.is_none()
+                && t.a_ecrire
+                && let Err(e) = m.ecrire(&self.chemin)
+            {
+                echec = Some(("memoire_non_ecrite", format!("mémoire non écrite ({e})")));
+            }
+            if let Some((code, detail)) = echec {
+                journal::ecrire("logiciel", &detail);
+                *m = avant;
+                t.reponse = protocole::erreur(id.as_deref(), code, "YouTube Downloader n'a pas pu enregistrer : réessaie.");
+                t.effets.clear();
+            } else if t.a_ecrire {
+                Self::regenerer_sources(&avant, &m);
+            }
+            (t.reponse, t.effets)
         };
-        journal::ecrire("logiciel", &t.journal);
-        if t.a_ecrire {
-            // Passe par `modifier` pour écrire la mémoire et les sources d'un seul geste.
-            self.modifier(|_| ());
+        for e in effets {
+            if !matches!(e, Effet::CookiesSecours(_)) {
+                self.signaler(e);
+            }
         }
-        for e in t.effets {
-            self.signaler(e);
-        }
-        t.reponse.to_string().into_bytes()
+        reponse.to_string().into_bytes()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn temp(nom: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("ytd-service-{}-{nom}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).expect("temp");
+        d
+    }
+
+    fn service(chemin: PathBuf, garder: GarderCookies) -> Service {
+        let (envoi, _r) = std::sync::mpsc::channel();
+        std::mem::forget(_r);
+        let s = Service::demarrer(chemin, envoi, garder).expect("service");
+        s.verrou().reglages.dossier_montages = Some(std::env::temp_dir().to_string_lossy().into_owned());
+        s
+    }
+
+    fn envoyer(s: &Service, v: Value) -> Value {
+        serde_json::from_slice(&s.traiter_message(v.to_string().as_bytes())).expect("json")
+    }
+
+    /// Revue n° 1, constat 1 : mémoire impossible à écrire → erreur, rien de changé, rien d'annoncé.
+    #[test]
+    fn succes_jamais_annonce_si_la_memoire_n_est_pas_ecrite() {
+        let d = temp("memoire");
+        // Un dossier à la place du fichier temporaire : l'écriture échoue à coup sûr.
+        std::fs::create_dir_all(d.join("etat.json.tmp")).expect("piège");
+        let s = service(d.join("etat.json"), Box::new(|_| Ok(())));
+        s.verrou().creer_projet("P", Some(r"C:\Projets\P"), 0, |_| Ok(())).expect("projet");
+        let r = envoyer(&s, json!({"v":1,"id":"a","type":"ajouter","videoId":"dQw4w9WgXcQ","projetId":"p1"}));
+        assert_eq!(r["code"], "memoire_non_ecrite");
+        assert!(s.lire(|m| m.lignes.is_empty()), "la mémoire est revenue à l'état d'avant");
+        assert!(s.lire(|m| m.reponse_gardee("a").is_none()), "aucune réponse gardée pour un échec");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn cookies_non_gardes_rien_n_est_annonce() {
+        let d = temp("cookies");
+        let s = service(d.join("etat.json"), Box::new(|_| Err(std::io::Error::other("DPAPI indisponible"))));
+        let c = json!({"domain": ".youtube.com", "name": "SID", "value": "x", "path": "/",
+                       "secure": true, "httpOnly": true, "hostOnly": false});
+        let r = envoyer(&s, json!({"v":1,"id":"k","type":"cookies_secours","liste":[c]}));
+        assert_eq!(r["code"], "cookies_non_gardes");
+        assert!(s.lire(|m| m.secours_connecte_le.is_none()));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn succes_quand_tout_est_ecrit() {
+        let d = temp("ok");
+        let s = service(d.join("etat.json"), Box::new(|_| Ok(())));
+        s.verrou().creer_projet("P", Some(r"C:\Projets\P"), 0, |_| Ok(())).expect("projet");
+        let r = envoyer(&s, json!({"v":1,"id":"a","type":"ajouter","videoId":"dQw4w9WgXcQ","projetId":"p1"}));
+        assert_eq!(r["type"], "ajoutee");
+        assert!(std::fs::read_to_string(d.join("etat.json")).expect("écrit").contains("dQw4w9WgXcQ"));
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

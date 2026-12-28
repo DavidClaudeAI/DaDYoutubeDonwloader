@@ -85,7 +85,8 @@ pub fn valider(liste: &Value) -> Result<Vec<Cookie>, RefusCookies> {
         }
         let expire = match o.get("expirationDate") {
             None | Some(Value::Null) => 0,
-            Some(v) => v.as_f64().filter(|f| f.is_finite() && *f >= 0.0).ok_or(RefusCookies::Invalides)? as i64,
+            // Plafond : 31/12/9999 (une valeur géante n'a pas de sens).
+            Some(v) => v.as_f64().filter(|f| f.is_finite() && *f >= 0.0).ok_or(RefusCookies::Invalides)?.min(253_402_300_799.0) as i64,
         };
         sortie.push(Cookie {
             domaine,
