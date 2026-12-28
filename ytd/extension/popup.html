@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <span class="logo">▶</span>
+    <span class="nom">YouTube Downloader</span>
+    <span id="pastille" class="pastille"><span class="point"></span><span id="pastille-texte">…</span></span>
+  </header>
+
+  <section id="video" class="carte video" hidden>
+    <div class="vignette" id="vignette"></div>
+    <div class="texte">
+      <div id="titre" class="titre"></div>
+      <div id="chaine" class="discret"></div>
+    </div>
+  </section>
+
+  <!-- A et E : choix du projet, ajout, nouveau projet -->
+  <section id="vue-ajout" class="carte" hidden>
+    <label class="etiquette" for="projet">Projet</label>
+    <select id="projet"></select>
+    <div id="nouveau" hidden>
+      <label class="etiquette" for="nom">Nom du nouveau projet</label>
+      <input id="nom" type="text" maxlength="80" placeholder="Vidéo 19">
+      <div id="dossier-propose" class="chemin"></div>
+      <button id="autre-dossier" class="lien">Choisir un autre dossier… (s'ouvre dans le logiciel)</button>
+      <button id="creer" class="principal">Créer et ajouter la vidéo</button>
+    </div>
+    <button id="ajouter" class="principal"></button>
+    <div id="compte" class="discret petit"></div>
+  </section>
+
+  <!-- B : confirmation -->
+  <section id="vue-ajoutee" class="carte" hidden>
+    <div class="bandeau succes"><span class="coche">✓</span>
+      <div><div id="ajoutee-titre" class="fort"></div><div id="ajoutee-position" class="discret"></div></div>
+    </div>
+    <div id="ajoutee-dossier" class="discret petit"></div>
+  </section>
+
+  <!-- C : déjà dans le projet -->
+  <section id="vue-deja" class="carte" hidden>
+    <div class="bandeau attention"><span>ⓘ</span>
+      <div><div id="deja-titre" class="fort"></div><div id="deja-date" class="discret"></div></div>
+    </div>
+    <button id="forcer" class="secondaire">Ajouter quand même</button>
+  </section>
+
+  <!-- D : logiciel fermé -->
+  <section id="vue-fermee" class="carte" hidden>
+    <p>Le gestionnaire de téléchargement n'est pas lancé.</p>
+    <button id="lancer" class="principal">Le lancer et ajouter la vidéo</button>
+    <div class="discret petit">Il se lance aussi tout seul au démarrage de Windows.</div>
+  </section>
+
+  <!-- F : liaison cassée -->
+  <section id="vue-cassee" class="carte" hidden>
+    <div class="bandeau erreur"><span>⚠</span><div id="cassee-titre" class="fort"></div></div>
+    <p id="cassee-detail" class="discret"></p>
+  </section>
+
+  <!-- Réglages du popup : compte de secours -->
+  <section id="vue-reglages" class="carte" hidden>
+    <div class="fort">Compte YouTube de secours</div>
+    <div id="secours-etat" class="discret petit"></div>
+    <ol class="petit">
+      <li>« Connecter » ouvre une fenêtre privée de Brave sur la page Google.</li>
+      <li>Connecte-toi avec ton adresse de secours (jamais ton compte principal).</li>
+      <li>Reviens ici et clique « J'ai fini » : la fenêtre se ferme seule.</li>
+    </ol>
+    <button id="secours-connecter" class="principal">Connecter</button>
+    <button id="secours-fini" class="secondaire">J'ai fini de me connecter</button>
+    <div class="discret petit">Ton adresse et ton mot de passe se tapent sur la page de Google : le logiciel ne les voit
+      jamais. Avant la première fois : brave://extensions › YouTube Downloader › Détails › « Autoriser en navigation
+      privée ».</div>
+    <button id="retour" class="lien">← Retour</button>
+  </section>
+
+  <div id="message" class="message" hidden></div>
+
+  <footer>
+    <button id="ouvrir" class="lien">Ouvrir le gestionnaire</button>
+    <span class="sep"></span>
+    <button id="reglages" class="lien">Réglages</button>
+  </footer>
+  <script src="popup.js"></script>
+</body>
+</html>

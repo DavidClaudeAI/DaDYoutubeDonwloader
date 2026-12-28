@@ -177,6 +177,10 @@ async function envoyerCookiesSecours() {
     return { type: "erreur", code: "fenetre_privee_absente" };
   }
   if (!fenetre.incognito) return { type: "erreur", code: "fenetre_privee_absente" };
+  // Revue n° 2 : à l'envoi aussi, notre fenêtre doit être la SEULE fenêtre privée (une autre aurait pu s'ouvrir et
+  // connecter un autre compte dans le même magasin).
+  const privees = (await chrome.windows.getAll()).filter((w) => w.incognito);
+  if (privees.length !== 1 || privees[0].id !== id) return { type: "erreur", code: "fenetre_privee_deja_ouverte" };
   const magasin = await magasinPrive();
   if (!magasin) return { type: "erreur", code: "fenetre_privee_absente" };
   const liste = (await chrome.cookies.getAll({ domain: "youtube.com", storeId: magasin.id }))
@@ -219,13 +223,20 @@ chrome.runtime.onMessage.addListener((req, expediteur, repondre) => {
     repondre({ type: "erreur", code: "commande_refusee" });
     return false;
   }
+  const depuisPage = Boolean(expediteur.tab);
   (async () => {
     const video = typeof req.videoId === "string" && VIDEO.test(req.videoId) ? req.videoId : undefined;
     switch (req.cmd) {
       case "liaison":
         return { liaison, detail: detailLiaison };
-      case "etat":
-        return demander("etat", video ? { videoId: video } : {});
+      case "etat": {
+        const e = await demander("etat", video ? { videoId: video } : {});
+        // La page n'a besoin ni des dossiers ni du dossier des montages (revue n° 2).
+        if (depuisPage && e.type === "etat") {
+          return { type: "etat", actif: e.actif, projets: (e.projets || []).map(({ id, nom, termine }) => ({ id, nom, termine })) };
+        }
+        return e;
+      }
       case "ajouter":
         if (!video) return { type: "erreur", code: "video_invalide" };
         return demander("ajouter", { videoId: video, projetId: req.projetId, ...(req.forcer ? { forcer: true } : {}) }, true);
@@ -235,7 +246,9 @@ chrome.runtime.onMessage.addListener((req, expediteur, repondre) => {
         const e = await demander("etat");
         if (e.type !== "etat") return e;
         if (!e.actif) return { type: "erreur", code: "aucun_projet_actif" };
-        return demander("ajouter", { videoId: video, projetId: e.actif }, true);
+        const projetNom = (e.projets || []).find((p) => p.id === e.actif)?.nom ?? "";
+        const r = await demander("ajouter", { videoId: video, projetId: e.actif }, true);
+        return { ...r, projetNom };
       }
       case "creer_projet":
         return demander("creer_projet", { nom: String(req.nom ?? ""), ...(video ? { videoId: video } : {}) }, true);
