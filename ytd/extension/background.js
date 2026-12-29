@@ -151,8 +151,7 @@ async function ouvrirConnexionSecours() {
   }
   const privees = (await chrome.windows.getAll()).filter((w) => w.incognito);
   if (privees.length > 0) return { type: "erreur", code: "fenetre_privee_deja_ouverte" };
-  const url = "https://accounts.google.com/ServiceLogin?service=youtube&continue=" +
-    encodeURIComponent("https://www.youtube.com/");
+  const url = URL_CONNEXION;
   const w = await chrome.windows.create({ incognito: true, url, focused: true });
   const magasin = await magasinPrive();
   if (magasin) {
@@ -162,7 +161,7 @@ async function ouvrirConnexionSecours() {
       return { type: "erreur", code: "session_privee_existante" };
     }
   }
-  await chrome.storage.session.set({ fenetreSecours: w.id });
+  await chrome.storage.session.set({ fenetreSecours: w.id, secoursOuverteA: Date.now() });
   return { type: "ok" };
 }
 
@@ -193,9 +192,75 @@ async function envoyerCookiesSecours() {
   return r;
 }
 
+// ─── Envoi automatique (reconnexion en un clic, 29/12) ───
+//
+// Le logiciel ouvre lui-même une fenêtre privée de Brave sur URL_CONNEXION (même adresse que le popup). Google revient
+// sur YouTube avec la marque `ytd_secours=1` une fois la connexion faite : c'est là que les cookies partent, sans
+// bouton. Garde-fous, en plus de ceux d'`envoyerCookiesSecours` (seule fenêtre privée, cookies de session présents) :
+// la fenêtre est retenue À SA CRÉATION seulement si c'est l'unique fenêtre privée et que le magasin privé n'a encore
+// aucune session YouTube (jamais une session existante, celle du compte principal par exemple), et l'envoi doit venir
+// dans les 15 minutes qui suivent.
+
+const URL_CONNEXION = "https://accounts.google.com/ServiceLogin?service=youtube&continue=" +
+  encodeURIComponent("https://www.youtube.com/?ytd_secours=1");
+const DELAI_CONNEXION = 15 * 60 * 1000;
+let envoiEnCours = false;
+
+chrome.windows.onCreated.addListener(async (w) => {
+  if (!w.incognito || (await fenetreSecours()) !== null) return;
+  const privees = (await chrome.windows.getAll()).filter((x) => x.incognito);
+  if (privees.length !== 1 || privees[0].id !== w.id) return;
+  const magasin = await magasinPrive();
+  if (magasin) {
+    const deja = await chrome.cookies.getAll({ domain: "youtube.com", storeId: magasin.id });
+    if (deja.some((c) => COOKIES_SESSION.includes(c.name))) return;
+  }
+  await chrome.storage.session.set({ fenetreSecours: w.id, secoursOuverteA: Date.now() });
+});
+
+chrome.windows.onRemoved.addListener(async (id) => {
+  if ((await fenetreSecours()) === id) await chrome.storage.session.remove(["fenetreSecours", "secoursOuverteA"]);
+});
+
+function signaler(texte) {
+  chrome.action.setBadgeBackgroundColor({ color: "#e5484d" });
+  chrome.action.setBadgeText({ text: texte ? "!" : "" });
+  chrome.action.setTitle({ title: texte ? `YouTube Downloader — ${texte}` : "YouTube Downloader" });
+}
+
+const RAISONS = {
+  fenetre_privee_deja_ouverte: "compte de secours non envoyé : une autre fenêtre privée est ouverte, ferme-la puis reconnecte",
+  pas_connecte: "compte de secours non envoyé : la connexion n'est pas terminée",
+  fenetre_privee_absente: "compte de secours non envoyé : fenêtre de connexion perdue, reconnecte depuis YTD",
+};
+
+chrome.tabs.onUpdated.addListener(async (_tabId, info, tab) => {
+  if (!tab.incognito || info.status !== "complete" || envoiEnCours) return;
+  let url;
+  try {
+    url = new URL(tab.url || "");
+  } catch {
+    return;
+  }
+  if (url.hostname !== "www.youtube.com" || url.searchParams.get("ytd_secours") !== "1") return;
+  const { fenetreSecours: id, secoursOuverteA: depuis } = await chrome.storage.session.get(["fenetreSecours", "secoursOuverteA"]);
+  if (id !== tab.windowId) return;
+  if (!depuis || Date.now() - depuis > DELAI_CONNEXION) {
+    signaler("compte de secours non envoyé : connexion trop ancienne, reconnecte depuis YTD");
+    return;
+  }
+  envoiEnCours = true;
+  try {
+    const r = await envoyerCookiesSecours();
+    signaler(r.type === "ok" ? "" : RAISONS[r.code] || `compte de secours non envoyé (${r.code})`);
+  } finally {
+    envoiEnCours = false;
+  }
+});
+
 async function fermerConnexionSecours() {
   const id = await fenetreSecours();
-  await chrome.storage.session.remove("fenetreSecours");
+  await chrome.storage.session.remove(["fenetreSecours", "secoursOuverteA"]);
   if (id === null) return { type: "ok" };
   try {
     await chrome.windows.remove(id);

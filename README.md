@@ -22,8 +22,10 @@ projet ».
 - **`sources.txt`** dans chaque projet, mis à jour à chaque vidéo rangée ; « Copier les sources » le met dans le
   presse-papiers.
 - **Compte YouTube de secours** : si YouTube bloque (« Sign in to confirm you're not a bot »), le logiciel réessaie
-  avec un compte Google de secours (jamais ton compte principal), connecté une fois depuis l'extension, gardé chiffré
-  par Windows, 3 essais par heure au plus.
+  avec un compte Google de secours (jamais ton compte principal), gardé chiffré par Windows, 10 essais par heure au
+  plus (au-delà, la vidéo attend le prochain essai libre et repart seule). Cookies expirés : une fenêtre de YTD
+  propose de le reconnecter en un clic (Brave s'ouvre en privé sur Google, la fenêtre se ferme seule une fois
+  connecté) et les vidéos en attente repartent toutes seules.
 - **Toujours là** : démarre avec Windows (icône près de l'horloge), la file survit à un redémarrage, un petit toast de
   YTD (cliquable, en bas à droite) signale les vidéos ajoutées, rangées ou en erreur.
 
@@ -38,8 +40,9 @@ projet ».
    navigation privée »** (nécessaire pour connecter le compte de secours).
 4. Dans le logiciel : **Réglages → Dossier des montages**.
 5. Compte de secours (facultatif) : sur une page YouTube, popup de l'extension → Réglages → « Connecter », se connecter
-   dans la fenêtre privée avec l'adresse de secours, puis « J'ai fini ». Toutes les autres fenêtres privées doivent
-   être fermées (elles partagent les mêmes cookies).
+   dans la fenêtre privée avec l'adresse de secours : elle se ferme seule une fois connecté (sinon « J'ai fini »).
+   Toutes les autres fenêtres privées doivent être fermées (elles partagent les mêmes cookies). Ensuite, quand les
+   cookies expirent, YTD propose lui-même « Reconnecter le compte de secours ».
 
 ## Utiliser
 

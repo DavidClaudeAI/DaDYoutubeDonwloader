@@ -316,6 +316,10 @@ pub fn traiter(
         Demande::CookiesSecours { liste } => {
             m.secours_connecte_le = Some(maintenant);
             effets.push(Effet::CookiesSecours(liste.clone()));
+            // Dans la même écriture que la connexion : si les cookies ne peuvent pas être gardés, tout est annulé.
+            if m.compte_de_secours_revenu() > 0 {
+                effets.push(Effet::FileChangee);
+            }
             reponse(Some(&id), "ok", json!({"recus_a": maintenant}))
         }
     };
@@ -511,6 +515,24 @@ mod tests {
         m.creer_projet("P", None, 0, |_| Ok(())).expect("p");
         let t = envoyer(&mut m, json!({"v":1,"id":"a","type":"ajouter","videoId":"dQw4w9WgXcQ","projetId":"p1"}));
         assert_eq!(t.reponse["toast"], m.reglages.notifications);
+    }
+
+    #[test]
+    fn cookies_recus_les_videos_qui_attendaient_la_connexion_repartent() {
+        use crate::file::Suite;
+        let mut m = memoire();
+        m.creer_projet("P", None, 0, |_| Ok(())).expect("p");
+        let t = envoyer(&mut m, json!({"v":1,"id":"a","type":"ajouter","videoId":"dQw4w9WgXcQ","projetId":"p1"}));
+        assert_eq!(t.reponse["type"], "ajoutee");
+        m.demarrer_suivantes(0);
+        let cle = m.lignes[0].cle;
+        m.echec(cle, "connexion", Suite::AttendreConnexion).expect("attente");
+        let c = json!({"domain": ".youtube.com", "name": "SID", "value": "v", "path": "/",
+                       "secure": true, "httpOnly": true, "expirationDate": 2000000000.0, "hostOnly": false});
+        let t = envoyer(&mut m, json!({"v":1,"id":"k1","type":"cookies_secours","liste":[c]}));
+        assert_eq!(t.reponse["type"], "ok");
+        assert_eq!((m.lignes[0].etape, m.lignes[0].essai), (Etape::EnAttente, 3));
+        assert!(t.effets.iter().any(|e| matches!(e, Effet::FileChangee)), "le moteur est réveillé");
     }
 
     #[test]

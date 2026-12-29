@@ -43,6 +43,9 @@ pub enum Etape {
     Erreur,
     Annulee,
     ProjetInjoignable,
+    /// YouTube demande une connexion et le compte de secours n'est pas connecté : repart seule (essai 3) dès qu'il
+    /// l'est de nouveau.
+    AttendConnexion,
 }
 
 impl Etape {
@@ -75,6 +78,7 @@ impl Etape {
             Etape::Erreur => "erreur",
             Etape::Annulee => "annulee",
             Etape::ProjetInjoignable => "projet_injoignable",
+            Etape::AttendConnexion => "attend_connexion",
         }
     }
 }

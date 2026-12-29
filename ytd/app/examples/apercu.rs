@@ -43,6 +43,7 @@ fn ligne(titre: &str, chaine: &str, duree: &str, taille: &str, etat: &str, detai
         peut_reessayer: genre == "erreur",
         peut_retirer: true,
         peut_tete: genre == "attente",
+        peut_reconnecter: etat == "Connexion demandée",
     }
 }
 
@@ -135,14 +136,20 @@ fn main() {
     f.set_lignes(ModelRc::new(VecModel::from(vec![
         ligne("Le premier vol FPV de l'histoire — archive 1987", "INA Société", "12:48", "1,8 Go", "62 % · Téléchargement", "", 0.62, "telechargement"),
         ligne("Comment fonctionne un gyroscope MEMS ?", "Science Étonnante", "18:02", "—", "30 % · Conversion pour Resolve", "", 0.30, "conversion"),
-        ligne("Drone Racing League — finale 2016", "DRL", "1:02:33", "—", "En attente", "2ᵉ dans la file", 0.0, "attente"),
-        ligne("Reportage : les pilotes de la Marne", "France 3 Grand Est", "9:41", "—", "Erreur", "YouTube demande une connexion", 0.0, "erreur"),
+        ligne("Drone Racing League — finale 2016", "DRL", "1:02:33", "—", "En attente", "Attend un essai libre · vers 14 h 30", 0.0, "pause"),
+        ligne("Reportage : les pilotes de la Marne", "France 3 Grand Est", "9:41", "—", "Connexion demandée", "", 0.0, "erreur"),
         ligne("Teaser officiel DJI Avata 3", "DJI", "2:14", "412 Mo", "Rangé", "Rangé · le 28/12 à 18:40", 1.0, "rangee"),
         ligne("Les ailes volantes de Horten", "Lumières de l'Histoire", "31:05", "4,6 Go", "En pause", "", 0.0, "pause"),
     ])));
     f.set_barre_gauche("2 téléchargements · 1 conversion (carte graphique)".into());
     f.set_barre_secours("Compte de secours : connecté le 28/12 à 02:48".into());
     f.set_barre_outil("yt-dlp 2026.12.12".into());
+    // `apercu <fichier> connexion` : la fenêtre de reconnexion par-dessus la liste (planche 6).
+    if quoi == "connexion" {
+        f.set_connexion_visible(true);
+        f.set_connexion_resume("1 vidéo attend — elle repartira toute seule".into());
+        f.set_connexion_videos(ModelRc::new(VecModel::from(vec![slint::SharedString::from("Reportage : les pilotes de la Marne")])));
+    }
     f.show().expect("montrer");
     rendre(&fenetre, l, h, &sortie);
 }
