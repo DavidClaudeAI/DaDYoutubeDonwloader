@@ -580,9 +580,11 @@ impl Moteur {
             .map_err(|libre_a| (format!("Attend un essai libre avec le compte de secours ({ESSAIS_SECOURS_PAR_HEURE} par heure)"), Suite::PlusTard(libre_a)))?;
         match secours::copie_pour_essai(&travail::prefixe(ligne)) {
             Some(c) => Ok(Some((c, Essai { jeton, connecte_le }))),
+            // Compte connecté mais copie impossible (fichier illisible, disque C: plein) : erreur franche, jamais
+            // « attend la connexion » — le filet de `tour` la relancerait sans fin (relecture n° 2).
             None => {
                 self.service.modifier(|m| m.rendre_essai_secours(jeton));
-                Err(attendre_connexion())
+                Err(("Cookies du compte de secours illisibles : reconnecte-le, ou libère de la place sur C:, puis « Réessayer ».".into(), Suite::Definitive))
             }
         }
     }
@@ -590,9 +592,10 @@ impl Moteur {
     /// Cookies refusés par YouTube (expirés) : l'essai réservé est rendu (rien n'a été servi avec ce compte), et les
     /// cookies sont effacés — sauf si David a reconnecté le compte pendant l'essai (revue du 29/12 : une tâche partie
     /// avec les anciens cookies n'efface jamais les nouveaux).
-    fn cookies_refuses(&self, erreurs: &str, essai: Option<Essai>) {
+    /// Rend vrai si les cookies ont été renouvelés pendant l'essai (la vidéo réessaiera avec les nouveaux).
+    fn cookies_refuses(&self, erreurs: &str, essai: Option<Essai>) -> bool {
         if !recette::cookies_expires(erreurs) {
-            return;
+            return false;
         }
         let effacer = self.service.modifier(|m| {
             if let Some(e) = essai {
@@ -608,6 +611,7 @@ impl Moteur {
             journal::ecrire("moteur", "cookies du compte de secours refusés par YouTube : effacés, à reconnecter");
             let _ = secours::effacer();
         }
+        !effacer
     }
 
     /// Un échec de yt-dlp : disque plein → attente du projet ; sinon classement et essai suivant éventuel.
@@ -616,7 +620,11 @@ impl Moteur {
             let besoin = ctx.ligne.infos.as_ref().and_then(|i| i.taille).map_or(1 << 30, |t| t + t / 5);
             return self.injoignable(&ctx.projet, "Disque plein : libère de la place, la file reprendra seule.", besoin);
         }
-        self.cookies_refuses(erreurs, essai);
+        if self.cookies_refuses(erreurs, essai) {
+            // Anciens cookies refusés, mais David a reconnecté pendant l'essai : nouvel essai avec les nouveaux (le
+            // filet de `tour` relance aussitôt la vidéo, le compte étant connecté).
+            return self.echec(ctx, "cookies renouvelés pendant l'essai : nouvel essai", Suite::AttendreConnexion);
+        }
         let (m, s) = recette::classer_echec_ytdlp(erreurs, ctx.ligne.essai, self.secours_disponible());
         if matches!(s, Suite::EssaiSuivant(_)) {
             // Les restes d'un essai ne correspondent plus au suivant (format de repli, ou essai avec cookies).
