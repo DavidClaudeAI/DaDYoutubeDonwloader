@@ -27,7 +27,9 @@ pub enum Demande {
     ChoisirActif { projet: String },
     Ouvrir,
     Lancer,
-    CookiesSecours { liste: Vec<Cookie> },
+    /// `jeton` : présent quand l'extension envoie d'elle-même (reconnexion lancée par le logiciel), absent quand David
+    /// a cliqué « J'ai fini » dans le popup.
+    CookiesSecours { liste: Vec<Cookie>, jeton: Option<String> },
 }
 
 impl Demande {
@@ -144,14 +146,24 @@ pub fn lire(octets: &[u8]) -> Result<(String, Demande), Rejet> {
             Demande::Lancer
         }
         "cookies_secours" => {
-            champs(&["liste"])?;
+            champs(&["liste", "jeton"])?;
             let liste = cookies::valider(o.get("liste").unwrap_or(&Value::Null))
                 .map_err(|e| rejet(Some(id), e.code(), "cookies refusés"))?;
-            Demande::CookiesSecours { liste }
+            let jeton = match o.get("jeton") {
+                None => None,
+                Some(Value::String(j)) if jeton_valide(j) => Some(j.clone()),
+                Some(_) => return Err(rejet(Some(id), "message_invalide", "jeton invalide")),
+            };
+            Demande::CookiesSecours { liste, jeton }
         }
         _ => return Err(rejet(Some(id), "type_inconnu", "type de message inconnu")),
     };
     Ok((id.to_string(), demande))
+}
+
+/// Le code de reconnexion : 32 chiffres hexadécimaux minuscules (128 bits tirés par le logiciel).
+pub fn jeton_valide(j: &str) -> bool {
+    j.len() == 32 && j.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 /// Une réponse : `{v, id, type, …champs}`.
@@ -313,9 +325,27 @@ pub fn traiter(
             effets.push(Effet::Ouvrir);
             reponse(Some(&id), "ok", json!({}))
         }
-        Demande::CookiesSecours { liste } => {
+        Demande::CookiesSecours { liste, jeton } => {
+            // Envoi automatique : seulement avec le code de la dernière « Reconnecter », encore valide ; il ne sert
+            // qu'une fois.
+            if let Some(j) = jeton {
+                let bon = m.jeton_secours.as_ref().is_some_and(|(attendu, fin)| attendu == j && maintenant <= *fin);
+                if !bon {
+                    return Traitement {
+                        reponse: erreur(Some(&id), "jeton_refuse", "reconnexion non demandée ou expirée : relance-la depuis YouTube Downloader"),
+                        effets,
+                        a_ecrire: false,
+                        journal,
+                    };
+                }
+                m.jeton_secours = None;
+            }
             m.secours_connecte_le = Some(maintenant);
             effets.push(Effet::CookiesSecours(liste.clone()));
+            // Dans la même écriture que la connexion : si les cookies ne peuvent pas être gardés, tout est annulé.
+            if m.compte_de_secours_revenu() > 0 {
+                effets.push(Effet::FileChangee);
+            }
             reponse(Some(&id), "ok", json!({"recus_a": maintenant}))
         }
     };
@@ -511,6 +541,54 @@ mod tests {
         m.creer_projet("P", None, 0, |_| Ok(())).expect("p");
         let t = envoyer(&mut m, json!({"v":1,"id":"a","type":"ajouter","videoId":"dQw4w9WgXcQ","projetId":"p1"}));
         assert_eq!(t.reponse["toast"], m.reglages.notifications);
+    }
+
+    #[test]
+    fn cookies_recus_les_videos_qui_attendaient_la_connexion_repartent() {
+        use crate::file::Suite;
+        let mut m = memoire();
+        m.creer_projet("P", None, 0, |_| Ok(())).expect("p");
+        let t = envoyer(&mut m, json!({"v":1,"id":"a","type":"ajouter","videoId":"dQw4w9WgXcQ","projetId":"p1"}));
+        assert_eq!(t.reponse["type"], "ajoutee");
+        m.demarrer_suivantes(0);
+        let cle = m.lignes[0].cle;
+        m.echec(cle, "connexion", Suite::AttendreConnexion).expect("attente");
+        let c = json!({"domain": ".youtube.com", "name": "SID", "value": "v", "path": "/",
+                       "secure": true, "httpOnly": true, "expirationDate": 2000000000.0, "hostOnly": false});
+        let t = envoyer(&mut m, json!({"v":1,"id":"k1","type":"cookies_secours","liste":[c]}));
+        assert_eq!(t.reponse["type"], "ok");
+        assert_eq!((m.lignes[0].etape, m.lignes[0].essai), (Etape::EnAttente, 3));
+        assert!(t.effets.iter().any(|e| matches!(e, Effet::FileChangee)), "le moteur est réveillé");
+    }
+
+    #[test]
+    fn envoi_automatique_seulement_avec_le_code_de_la_derniere_reconnexion() {
+        let mut m = memoire();
+        let c = json!({"domain": ".youtube.com", "name": "SID", "value": "v", "path": "/",
+                       "secure": true, "httpOnly": true, "expirationDate": 2000000000.0, "hostOnly": false});
+        let bon = "0123456789abcdef0123456789abcdef";
+        // Aucune reconnexion demandée : refusé, rien n'est connecté.
+        let t = envoyer(&mut m, json!({"v":1,"id":"j1","type":"cookies_secours","liste":[c],"jeton":bon}));
+        assert_eq!(code(&t), Some("jeton_refuse"));
+        assert!(t.effets.is_empty() && m.secours_connecte_le.is_none());
+        // Mauvais code, puis code expiré : refusés.
+        m.jeton_secours = Some((bon.into(), 1000));
+        let t = envoyer(&mut m, json!({"v":1,"id":"j2","type":"cookies_secours","liste":[c],"jeton":"ffffffffffffffffffffffffffffffff"}));
+        assert_eq!(code(&t), Some("jeton_refuse"));
+        m.jeton_secours = Some((bon.into(), 99));
+        let t = envoyer(&mut m, json!({"v":1,"id":"j3","type":"cookies_secours","liste":[c],"jeton":bon}));
+        assert_eq!(code(&t), Some("jeton_refuse"));
+        // Bon code, valide : accepté, et il ne resservira pas.
+        m.jeton_secours = Some((bon.into(), 1000));
+        let t = envoyer(&mut m, json!({"v":1,"id":"j4","type":"cookies_secours","liste":[c],"jeton":bon}));
+        assert_eq!(t.reponse["type"], "ok");
+        assert!(m.jeton_secours.is_none());
+        let t = envoyer(&mut m, json!({"v":1,"id":"j5","type":"cookies_secours","liste":[c],"jeton":bon}));
+        assert_eq!(code(&t), Some("jeton_refuse"));
+        // Forme invalide : rejetée à la lecture.
+        let t = envoyer(&mut m, json!({"v":1,"id":"j6","type":"cookies_secours","liste":[c],"jeton":"ABC"}));
+        assert_eq!(code(&t), Some("message_invalide"));
+        assert!(!serde_json::to_string(&m).expect("json").contains("jeton_secours"), "jamais écrit sur le disque");
     }
 
     #[test]

@@ -151,6 +151,7 @@ const ETATS = {
   en_pause: "En pause",
   erreur: "En erreur",
   projet_injoignable: "En attente du disque",
+  attend_connexion: "En attente de la connexion du compte de secours",
 };
 
 function situationDeja(r, nomProjet) {

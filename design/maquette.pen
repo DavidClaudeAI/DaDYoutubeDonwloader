@@ -7865,6 +7865,2654 @@
               ]
             }
           ]
+        },
+        {
+          "type": "frame",
+          "id": "MBcUQ",
+          "x": 0,
+          "y": 3860,
+          "name": "6 · Fenêtre de reconnexion + attente du plafond",
+          "width": 1280,
+          "height": 800,
+          "stroke": "$line",
+          "strokeWidth": 1,
+          "fill": "$bg",
+          "cornerRadius": 10,
+          "layout": "vertical",
+          "clip": true,
+          "children": [
+            {
+              "type": "frame",
+              "id": "beKj9",
+              "name": "Barre de titre",
+              "width": "fill_container",
+              "height": 36,
+              "stroke": "$line",
+              "strokeWidth": {
+                "bottom": 1
+              },
+              "fill": "$panel",
+              "gap": 10,
+              "padding": [
+                0,
+                14
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "WApSq",
+                  "name": "Logo",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "download",
+                  "fill": "$accent"
+                },
+                {
+                  "type": "text",
+                  "id": "d1hoJW",
+                  "name": "Nom appli",
+                  "fill": "$text",
+                  "fontFamily": "$font",
+                  "fontSize": 12,
+                  "fontWeight": "600",
+                  "content": "YouTube Downloader"
+                },
+                {
+                  "type": "frame",
+                  "id": "uR4Di",
+                  "name": "Espace",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "icon",
+                  "id": "h3pakm",
+                  "name": "Fenêtre minus",
+                  "width": 14,
+                  "height": 14,
+                  "library": "lucide",
+                  "icon": "minus",
+                  "fill": "$muted"
+                },
+                {
+                  "type": "icon",
+                  "id": "N4yMod",
+                  "name": "Fenêtre square",
+                  "width": 14,
+                  "height": 14,
+                  "library": "lucide",
+                  "icon": "square",
+                  "fill": "$muted"
+                },
+                {
+                  "type": "icon",
+                  "id": "SiSfT",
+                  "name": "Fenêtre x",
+                  "width": 14,
+                  "height": 14,
+                  "library": "lucide",
+                  "icon": "x",
+                  "fill": "$muted"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "Khk8d",
+              "name": "Corps",
+              "width": "fill_container",
+              "height": "fill_container",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "E1opld",
+                  "name": "Barre projets",
+                  "width": 250,
+                  "height": "fill_container",
+                  "stroke": "$line",
+                  "strokeWidth": {
+                    "right": 1
+                  },
+                  "fill": "$panel",
+                  "layout": "vertical",
+                  "gap": 4,
+                  "padding": [
+                    18,
+                    12
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "UYLa7",
+                      "name": "En-tête projets",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        4,
+                        0,
+                        0
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "DRhin",
+                          "name": "Titre projets",
+                          "fill": "$muted",
+                          "fontFamily": "$font",
+                          "fontSize": 11,
+                          "fontWeight": "700",
+                          "letterSpacing": 1.2,
+                          "content": "PROJETS"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "v2tqT",
+                          "name": "Espace",
+                          "width": "fill_container",
+                          "height": 1
+                        },
+                        {
+                          "type": "frame",
+                          "id": "kf0l9",
+                          "name": "Nouveau projet (+)",
+                          "width": 22,
+                          "height": 22,
+                          "stroke": "$line",
+                          "strokeWidth": 1,
+                          "fill": "$panel2",
+                          "cornerRadius": 6,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "KCbxv",
+                              "name": "Plus",
+                              "width": 14,
+                              "height": 14,
+                              "library": "lucide",
+                              "icon": "plus",
+                              "fill": "$text"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fyNN9",
+                      "name": "Esp",
+                      "width": 10,
+                      "height": 6
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rkM5G",
+                      "name": "Projet Vidéo 18",
+                      "width": "fill_container",
+                      "stroke": "$line",
+                      "strokeWidth": 1,
+                      "fill": "$panel2",
+                      "cornerRadius": 8,
+                      "gap": 10,
+                      "padding": [
+                        9,
+                        10
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "aAuRE",
+                          "name": "Dossier",
+                          "width": 16,
+                          "height": 16,
+                          "library": "lucide",
+                          "icon": "folder-open",
+                          "fill": "$accent"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "EUNs8",
+                          "name": "Textes",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "OfvJJ",
+                              "name": "Nom",
+                              "width": "fill_container",
+                              "fill": "$text",
+                              "fontFamily": "$font",
+                              "fontSize": 13,
+                              "fontWeight": "600",
+                              "content": "Vidéo 18",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "text",
+                              "id": "gvcYA",
+                              "name": "Détail",
+                              "fill": "$muted",
+                              "fontFamily": "$font",
+                              "fontSize": 11,
+                              "fontWeight": "normal",
+                              "content": "12 vidéos · 3 en cours"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "ellipse",
+                          "id": "H4TKah",
+                          "name": "Actif",
+                          "width": 8,
+                          "height": 8,
+                          "fill": "$accent"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "k7c86",
+                      "name": "Projet TinyDoc 4 — Le Mirage",
+                      "width": "fill_container",
+                      "fill": "#00000000",
+                      "cornerRadius": 8,
+                      "gap": 10,
+                      "padding": [
+                        9,
+                        10
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "y2MdFH",
+                          "name": "Dossier",
+                          "width": 16,
+                          "height": 16,
+                          "library": "lucide",
+                          "icon": "folder",
+                          "fill": "$muted"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "oUUSS",
+                          "name": "Textes",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "Jj7Bb",
+                              "name": "Nom",
+                              "width": "fill_container",
+                              "fill": "$text",
+                              "fontFamily": "$font",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "content": "TinyDoc 4 — Le Mirage",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "text",
+                              "id": "PbFkn",
+                              "name": "Détail",
+                              "fill": "$muted",
+                              "fontFamily": "$font",
+                              "fontSize": 11,
+                              "fontWeight": "normal",
+                              "content": "27 vidéos"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "FoObi",
+                      "name": "Projet Vidéo 17",
+                      "width": "fill_container",
+                      "fill": "#00000000",
+                      "cornerRadius": 8,
+                      "gap": 10,
+                      "padding": [
+                        9,
+                        10
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "JqkE1",
+                          "name": "Dossier",
+                          "width": 16,
+                          "height": 16,
+                          "library": "lucide",
+                          "icon": "folder",
+                          "fill": "$muted"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "S2xaIR",
+                          "name": "Textes",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "LhMzp",
+                              "name": "Nom",
+                              "width": "fill_container",
+                              "fill": "$text",
+                              "fontFamily": "$font",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "content": "Vidéo 17",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "text",
+                              "id": "tUc4a",
+                              "name": "Détail",
+                              "fill": "$muted",
+                              "fontFamily": "$font",
+                              "fontSize": 11,
+                              "fontWeight": "normal",
+                              "content": "9 vidéos"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "p1zf1",
+                      "name": "Projet Rushes divers",
+                      "width": "fill_container",
+                      "fill": "#00000000",
+                      "cornerRadius": 8,
+                      "gap": 10,
+                      "padding": [
+                        9,
+                        10
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "lUZit",
+                          "name": "Dossier",
+                          "width": 16,
+                          "height": 16,
+                          "library": "lucide",
+                          "icon": "folder",
+                          "fill": "$muted"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "dYleH",
+                          "name": "Textes",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "l3H8ny",
+                              "name": "Nom",
+                              "width": "fill_container",
+                              "fill": "$text",
+                              "fontFamily": "$font",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "content": "Rushes divers",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "text",
+                              "id": "d2oXTD",
+                              "name": "Détail",
+                              "fill": "$muted",
+                              "fontFamily": "$font",
+                              "fontSize": 11,
+                              "fontWeight": "normal",
+                              "content": "4 vidéos"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "n92oSz",
+                      "name": "Pousse",
+                      "width": 10,
+                      "height": "fill_container"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "CGnSg",
+                      "name": "En-tête terminés (plié)",
+                      "width": "fill_container",
+                      "stroke": "$line",
+                      "strokeWidth": {
+                        "top": 1
+                      },
+                      "gap": 6,
+                      "padding": [
+                        8,
+                        4,
+                        8,
+                        0
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "IBPoK",
+                          "name": "Chevron",
+                          "width": 14,
+                          "height": 14,
+                          "library": "lucide",
+                          "icon": "chevron-right",
+                          "fill": "$muted"
+                        },
+                        {
+                          "type": "text",
+                          "id": "Mom7w",
+                          "name": "Titre terminés",
+                          "fill": "$muted",
+                          "fontFamily": "$font",
+                          "fontSize": 11,
+                          "fontWeight": "700",
+                          "letterSpacing": 1.2,
+                          "content": "TERMINÉS"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "tY52E",
+                          "name": "Espace",
+                          "width": "fill_container",
+                          "height": 1
+                        },
+                        {
+                          "type": "frame",
+                          "id": "J20VT",
+                          "name": "Compteur",
+                          "fill": "$panel2",
+                          "cornerRadius": 999,
+                          "padding": [
+                            1,
+                            7
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "Ai7ze",
+                              "name": "N",
+                              "fill": "$muted",
+                              "fontFamily": "$font",
+                              "fontSize": 11,
+                              "fontWeight": "600",
+                              "content": "6"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "G1qDk0",
+                      "name": "Esp2",
+                      "width": 10,
+                      "height": 8
+                    },
+                    {
+                      "type": "frame",
+                      "id": "X9uEcD",
+                      "name": "Réglages",
+                      "width": "fill_container",
+                      "cornerRadius": 8,
+                      "gap": 10,
+                      "padding": [
+                        9,
+                        10
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "p05XE3",
+                          "name": "Engrenage",
+                          "width": 16,
+                          "height": 16,
+                          "library": "lucide",
+                          "icon": "settings",
+                          "fill": "$muted"
+                        },
+                        {
+                          "type": "text",
+                          "id": "H761kS",
+                          "name": "Libellé",
+                          "fill": "$muted",
+                          "fontFamily": "$font",
+                          "fontSize": 13,
+                          "fontWeight": "normal",
+                          "content": "Réglages"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "C8XD3",
+                  "name": "Contenu",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "w1IFlT",
+                      "name": "En-tête projet",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 8,
+                      "padding": [
+                        22,
+                        28,
+                        14,
+                        28
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "V2TAOs",
+                          "name": "Ligne titre",
+                          "width": "fill_container",
+                          "gap": 12,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "XXKMm",
+                              "name": "Titre projet",
+                              "fill": "$text",
+                              "fontFamily": "$font",
+                              "fontSize": 24,
+                              "fontWeight": "700",
+                              "content": "Vidéo 18"
+                            },
+                            {
+                              "type": "icon",
+                              "id": "Bt448",
+                              "name": "Renommer",
+                              "width": 15,
+                              "height": 15,
+                              "library": "lucide",
+                              "icon": "pencil",
+                              "fill": "$muted"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "pIbX1",
+                              "name": "Espace",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "id": "jOF2N",
+                              "type": "ref",
+                              "ref": "MgX3A",
+                              "name": "Copier les sources",
+                              "descendants": {
+                                "rLF4G": {
+                                  "icon": "clipboard-copy"
+                                },
+                                "QFd2j": {
+                                  "content": "Copier les sources"
+                                }
+                              }
+                            },
+                            {
+                              "id": "zyUb5",
+                              "type": "ref",
+                              "ref": "MgX3A",
+                              "name": "Ouvrir le dossier",
+                              "descendants": {
+                                "rLF4G": {
+                                  "icon": "folder-open"
+                                },
+                                "QFd2j": {
+                                  "content": "Ouvrir le dossier"
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "k6wuJ",
+                          "name": "Ligne dossier",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "edxTf",
+                              "name": "Dossier",
+                              "width": 14,
+                              "height": 14,
+                              "library": "lucide",
+                              "icon": "hard-drive",
+                              "fill": "$muted"
+                            },
+                            {
+                              "type": "text",
+                              "id": "dKuXm",
+                              "name": "Chemin",
+                              "fill": "$muted",
+                              "fontFamily": "$font",
+                              "fontSize": 12,
+                              "fontWeight": "normal",
+                              "content": "F:\\Montages\\Vidéo 18\\Sources"
+                            },
+                            {
+                              "type": "text",
+                              "id": "xPT01",
+                              "name": "Changer",
+                              "fill": "$teal",
+                              "fontFamily": "$font",
+                              "fontSize": 12,
+                              "fontWeight": "normal",
+                              "content": "Changer…"
+                            },
+                            {
+                              "type": "text",
+                              "id": "TqA3J",
+                              "name": "Compteurs",
+                              "fill": "$muted",
+                              "fontFamily": "$font",
+                              "fontSize": 12,
+                              "fontWeight": "normal",
+                              "content": "   ·   12 vidéos   ·   3 en cours   ·   1 erreur   ·   41,2 Go"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "WmfUb",
+                      "name": "Filtres",
+                      "width": "fill_container",
+                      "stroke": "$line",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 22,
+                      "padding": [
+                        0,
+                        28
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "B5t2yP",
+                          "name": "Onglet Tout  12",
+                          "stroke": "$accent",
+                          "strokeWidth": {
+                            "bottom": 2
+                          },
+                          "padding": [
+                            10,
+                            0
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "En4wr",
+                              "name": "Libellé",
+                              "fill": "$text",
+                              "fontFamily": "$font",
+                              "fontSize": 13,
+                              "fontWeight": "600",
+                              "content": "Tout  12"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "QqKR7",
+                          "name": "Onglet En cours  3",
+                          "padding": [
+                            10,
+                            0
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "FrAXx",
+                              "name": "Libellé",
+                              "fill": "$muted",
+                              "fontFamily": "$font",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "content": "En cours  3"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "R9zro",
+                          "name": "Onglet Rangés  8",
+                          "padding": [
+                            10,
+                            0
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "K4Dcno",
+                              "name": "Libellé",
+                              "fill": "$muted",
+                              "fontFamily": "$font",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "content": "Rangés  8"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "QVjHO",
+                          "name": "Onglet Erreurs  1",
+                          "padding": [
+                            10,
+                            0
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "pIOSC",
+                              "name": "Libellé",
+                              "fill": "$muted",
+                              "fontFamily": "$font",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "content": "Erreurs  1"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "OASQp",
+                      "name": "Tableau file",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "layout": "vertical",
+                      "padding": [
+                        4,
+                        16
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "AaETT",
+                          "name": "En-têtes",
+                          "width": "fill_container",
+                          "height": 34,
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "WkUeh",
+                              "name": "Col vide",
+                              "width": 76,
+                              "height": "fill_container",
+                              "alignItems": "center"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "FYcM5",
+                              "name": "Col Vidéo",
+                              "width": "fill_container",
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "Oy2Wy",
+                                  "name": "Texte",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 11,
+                                  "fontWeight": "700",
+                                  "letterSpacing": 1,
+                                  "content": "VIDÉO"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "ZahGv",
+                              "name": "Col Durée",
+                              "width": 70,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "ADDma",
+                                  "name": "Texte",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 11,
+                                  "fontWeight": "700",
+                                  "letterSpacing": 1,
+                                  "content": "DURÉE"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "e4KUyJ",
+                              "name": "Col Taille",
+                              "width": 80,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "elten",
+                                  "name": "Texte",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 11,
+                                  "fontWeight": "700",
+                                  "letterSpacing": 1,
+                                  "content": "TAILLE"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "F7FNl",
+                              "name": "Col État",
+                              "width": 230,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "Im77S",
+                                  "name": "Texte",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 11,
+                                  "fontWeight": "700",
+                                  "letterSpacing": 1,
+                                  "content": "ÉTAT"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "b6pyD",
+                              "name": "Col vide",
+                              "width": 84,
+                              "height": "fill_container",
+                              "alignItems": "center"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "P1Golq",
+                          "name": "Ligne Le premier vol FPV",
+                          "width": "fill_container",
+                          "height": 62,
+                          "stroke": "$line",
+                          "strokeWidth": {
+                            "bottom": 1
+                          },
+                          "fill": "#00000000",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "zBj5y",
+                              "name": "Vignette",
+                              "width": 76,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "v8aQS",
+                                  "name": "Image",
+                                  "width": 64,
+                                  "height": 36,
+                                  "fill": "#3B4A5C",
+                                  "cornerRadius": 4,
+                                  "justifyContent": "center",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "PoBQt",
+                                      "name": "Lecture",
+                                      "width": 14,
+                                      "height": 14,
+                                      "library": "lucide",
+                                      "icon": "play",
+                                      "fill": "#FFFFFF99"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "gS3w3",
+                              "name": "Vidéo",
+                              "width": "fill_container",
+                              "height": "fill_container",
+                              "layout": "vertical",
+                              "gap": 3,
+                              "justifyContent": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "ahEy7",
+                                  "name": "Titre",
+                                  "width": "fill_container",
+                                  "fill": "$text",
+                                  "fontFamily": "$font",
+                                  "fontSize": 13,
+                                  "fontWeight": "600",
+                                  "content": "Le premier vol FPV de l'histoire — archive 1987",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "zyAXM",
+                                  "name": "Chaîne",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "content": "INA Société"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "kCc5e",
+                              "name": "Cellule",
+                              "width": 70,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "iBNnc",
+                                  "name": "Valeur",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "content": "12:48"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "E7CBs",
+                              "name": "Cellule",
+                              "width": 80,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "s1ruO",
+                                  "name": "Valeur",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "content": "1,8 Go"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "Ci8xl",
+                              "name": "État",
+                              "width": 230,
+                              "height": "fill_container",
+                              "layout": "vertical",
+                              "gap": 6,
+                              "justifyContent": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "mkt84",
+                                  "name": "Barre",
+                                  "width": 200,
+                                  "height": 6,
+                                  "fill": "$panel2",
+                                  "cornerRadius": 3,
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "tSoLD",
+                                      "name": "Rempli",
+                                      "width": 124,
+                                      "height": 6,
+                                      "fill": "$accent",
+                                      "cornerRadius": 3
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "BqfrA",
+                                  "name": "Détail",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 11,
+                                  "fontWeight": "normal",
+                                  "content": "62 % · 14,2 Mo/s · reste 1 min"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "J4YMLz",
+                              "name": "Actions",
+                              "width": 84,
+                              "height": "fill_container",
+                              "gap": 14,
+                              "justifyContent": "end",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "B9y5f",
+                                  "name": "Action pause",
+                                  "width": 16,
+                                  "height": 16,
+                                  "library": "lucide",
+                                  "icon": "pause",
+                                  "fill": "$muted"
+                                },
+                                {
+                                  "type": "icon",
+                                  "id": "g7SJhw",
+                                  "name": "Action x",
+                                  "width": 16,
+                                  "height": 16,
+                                  "library": "lucide",
+                                  "icon": "x",
+                                  "fill": "$muted"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "hFyEW",
+                          "name": "Ligne Comment fonctionne",
+                          "width": "fill_container",
+                          "height": 62,
+                          "stroke": "$line",
+                          "strokeWidth": {
+                            "bottom": 1
+                          },
+                          "fill": "#00000000",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "UZcgY",
+                              "name": "Vignette",
+                              "width": 76,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "hLict",
+                                  "name": "Image",
+                                  "width": 64,
+                                  "height": 36,
+                                  "fill": "#4A3B5C",
+                                  "cornerRadius": 4,
+                                  "justifyContent": "center",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "aklWH",
+                                      "name": "Lecture",
+                                      "width": 14,
+                                      "height": 14,
+                                      "library": "lucide",
+                                      "icon": "play",
+                                      "fill": "#FFFFFF99"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "aHzZQ",
+                              "name": "Vidéo",
+                              "width": "fill_container",
+                              "height": "fill_container",
+                              "layout": "vertical",
+                              "gap": 3,
+                              "justifyContent": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "A7iKRe",
+                                  "name": "Titre",
+                                  "width": "fill_container",
+                                  "fill": "$text",
+                                  "fontFamily": "$font",
+                                  "fontSize": 13,
+                                  "fontWeight": "600",
+                                  "content": "Comment fonctionne un gyroscope MEMS ?",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "DdB43",
+                                  "name": "Chaîne",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "content": "Science Étonnante"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "gF3jk",
+                              "name": "Cellule",
+                              "width": 70,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "vBSW9",
+                                  "name": "Valeur",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "content": "18:02"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "l3jr2Z",
+                              "name": "Cellule",
+                              "width": 80,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "I0mymF",
+                                  "name": "Valeur",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "content": "—"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "Ezq6w",
+                              "name": "État",
+                              "width": 230,
+                              "height": "fill_container",
+                              "layout": "vertical",
+                              "gap": 6,
+                              "justifyContent": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "kOd6M",
+                                  "name": "Barre",
+                                  "width": 200,
+                                  "height": 6,
+                                  "fill": "$panel2",
+                                  "cornerRadius": 3,
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "ZRmub",
+                                      "name": "Rempli",
+                                      "width": 60,
+                                      "height": 6,
+                                      "fill": "$teal",
+                                      "cornerRadius": 3
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "K0jhV",
+                                  "name": "Détail",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 11,
+                                  "fontWeight": "normal",
+                                  "content": "30 % · Conversion pour Resolve"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "CPra8",
+                              "name": "Actions",
+                              "width": 84,
+                              "height": "fill_container",
+                              "gap": 14,
+                              "justifyContent": "end",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "tJxLM",
+                                  "name": "Action x",
+                                  "width": 16,
+                                  "height": 16,
+                                  "library": "lucide",
+                                  "icon": "x",
+                                  "fill": "$muted"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "zH9kp",
+                          "name": "Ligne Interview : les dé",
+                          "width": "fill_container",
+                          "height": 62,
+                          "stroke": "$line",
+                          "strokeWidth": {
+                            "bottom": 1
+                          },
+                          "fill": "#00000000",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "HfFsP",
+                              "name": "Vignette",
+                              "width": 76,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "E78ETZ",
+                                  "name": "Image",
+                                  "width": 64,
+                                  "height": 36,
+                                  "fill": "#5C4A3B",
+                                  "cornerRadius": 4,
+                                  "justifyContent": "center",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "uwEnI",
+                                      "name": "Lecture",
+                                      "width": 14,
+                                      "height": 14,
+                                      "library": "lucide",
+                                      "icon": "play",
+                                      "fill": "#FFFFFF99"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "d64HGG",
+                              "name": "Vidéo",
+                              "width": "fill_container",
+                              "height": "fill_container",
+                              "layout": "vertical",
+                              "gap": 3,
+                              "justifyContent": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "fys5P",
+                                  "name": "Titre",
+                                  "width": "fill_container",
+                                  "fill": "$text",
+                                  "fontFamily": "$font",
+                                  "fontSize": 13,
+                                  "fontWeight": "600",
+                                  "content": "Interview : les débuts du drone racing",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "ysXa3",
+                                  "name": "Chaîne",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "content": "Arte"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "nsmkC",
+                              "name": "Cellule",
+                              "width": 70,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "jWSED",
+                                  "name": "Valeur",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "content": "24:10"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "u4hRK",
+                              "name": "Cellule",
+                              "width": 80,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "mVg85",
+                                  "name": "Valeur",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "content": "—"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "YDLP5",
+                              "name": "État",
+                              "width": 230,
+                              "height": "fill_container",
+                              "layout": "vertical",
+                              "gap": 6,
+                              "justifyContent": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "y3DD1",
+                                  "name": "Barre",
+                                  "width": 200,
+                                  "height": 6,
+                                  "fill": "$panel2",
+                                  "cornerRadius": 3,
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "dfvAZ",
+                                      "name": "Rempli",
+                                      "width": 16,
+                                      "height": 6,
+                                      "fill": "$accent",
+                                      "cornerRadius": 3
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "b7Ke6",
+                                  "name": "Détail",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 11,
+                                  "fontWeight": "normal",
+                                  "content": "8 % · 9,8 Mo/s · reste 4 min"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "WKW6e",
+                              "name": "Actions",
+                              "width": 84,
+                              "height": "fill_container",
+                              "gap": 14,
+                              "justifyContent": "end",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "BbcPR",
+                                  "name": "Action pause",
+                                  "width": 16,
+                                  "height": 16,
+                                  "library": "lucide",
+                                  "icon": "pause",
+                                  "fill": "$muted"
+                                },
+                                {
+                                  "type": "icon",
+                                  "id": "WtX3z",
+                                  "name": "Action x",
+                                  "width": 16,
+                                  "height": 16,
+                                  "library": "lucide",
+                                  "icon": "x",
+                                  "fill": "$muted"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "IJzjD",
+                          "name": "Ligne Drone Racing Leagu",
+                          "width": "fill_container",
+                          "height": 62,
+                          "stroke": "$line",
+                          "strokeWidth": {
+                            "bottom": 1
+                          },
+                          "fill": "#00000000",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "dscsq",
+                              "name": "Vignette",
+                              "width": 76,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "hDSDP",
+                                  "name": "Image",
+                                  "width": 64,
+                                  "height": 36,
+                                  "fill": "#3B5C55",
+                                  "cornerRadius": 4,
+                                  "justifyContent": "center",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "x5azA",
+                                      "name": "Lecture",
+                                      "width": 14,
+                                      "height": 14,
+                                      "library": "lucide",
+                                      "icon": "play",
+                                      "fill": "#FFFFFF99"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "K2YX7K",
+                              "name": "Vidéo",
+                              "width": "fill_container",
+                              "height": "fill_container",
+                              "layout": "vertical",
+                              "gap": 3,
+                              "justifyContent": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "ydurc",
+                                  "name": "Titre",
+                                  "width": "fill_container",
+                                  "fill": "$text",
+                                  "fontFamily": "$font",
+                                  "fontSize": 13,
+                                  "fontWeight": "600",
+                                  "content": "Drone Racing League — finale 2016",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "H61Yp",
+                                  "name": "Chaîne",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "content": "DRL"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "UEu86",
+                              "name": "Cellule",
+                              "width": 70,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "OY3R9",
+                                  "name": "Valeur",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "content": "1:02:33"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "HiXyH",
+                              "name": "Cellule",
+                              "width": 80,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "i1VDtm",
+                                  "name": "Valeur",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "content": "—"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "NHIGD",
+                              "name": "État",
+                              "width": 230,
+                              "height": "fill_container",
+                              "layout": "vertical",
+                              "gap": 6,
+                              "justifyContent": "center",
+                              "children": [
+                                {
+                                  "id": "E0CXwC",
+                                  "type": "ref",
+                                  "ref": "qgSvx",
+                                  "name": "Pastille",
+                                  "fill": "#9AA1AC1F",
+                                  "descendants": {
+                                    "G1ybHy": {
+                                      "fill": "$muted"
+                                    },
+                                    "mEqIB": {
+                                      "fill": "$muted",
+                                      "content": "En attente"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "nkYyF",
+                                  "name": "Détail",
+                                  "fill": "$warn",
+                                  "fontFamily": "$font",
+                                  "fontSize": 11,
+                                  "fontWeight": "normal",
+                                  "content": "Attend un essai libre · vers 14 h 30"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "KUSIw",
+                              "name": "Actions",
+                              "width": 84,
+                              "height": "fill_container",
+                              "gap": 14,
+                              "justifyContent": "end",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "A9UEr",
+                                  "name": "Action arrow-up",
+                                  "width": 16,
+                                  "height": 16,
+                                  "library": "lucide",
+                                  "icon": "arrow-up",
+                                  "fill": "$muted"
+                                },
+                                {
+                                  "type": "icon",
+                                  "id": "m4iFL9",
+                                  "name": "Action x",
+                                  "width": 16,
+                                  "height": 16,
+                                  "library": "lucide",
+                                  "icon": "x",
+                                  "fill": "$muted"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "MT0hv",
+                          "name": "Ligne Reportage : les pi",
+                          "width": "fill_container",
+                          "height": 62,
+                          "stroke": "$line",
+                          "strokeWidth": {
+                            "bottom": 1
+                          },
+                          "fill": "#E5484D0F",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "Vup7r",
+                              "name": "Vignette",
+                              "width": 76,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "c4KLKX",
+                                  "name": "Image",
+                                  "width": 64,
+                                  "height": 36,
+                                  "fill": "#5C3B3B",
+                                  "cornerRadius": 4,
+                                  "justifyContent": "center",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "gMEvF",
+                                      "name": "Lecture",
+                                      "width": 14,
+                                      "height": 14,
+                                      "library": "lucide",
+                                      "icon": "play",
+                                      "fill": "#FFFFFF99"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "caZHS",
+                              "name": "Vidéo",
+                              "width": "fill_container",
+                              "height": "fill_container",
+                              "layout": "vertical",
+                              "gap": 3,
+                              "justifyContent": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "VFUvD",
+                                  "name": "Titre",
+                                  "width": "fill_container",
+                                  "fill": "$text",
+                                  "fontFamily": "$font",
+                                  "fontSize": 13,
+                                  "fontWeight": "600",
+                                  "content": "Reportage : les pilotes de la Marne",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "oe6Qf",
+                                  "name": "Chaîne",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "content": "France 3 Grand Est"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "s8XFtZ",
+                              "name": "Cellule",
+                              "width": 70,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "I5PnP",
+                                  "name": "Valeur",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "content": "9:41"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "FmCbO",
+                              "name": "Cellule",
+                              "width": 80,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "nAMAy",
+                                  "name": "Valeur",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "content": "—"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "kbbxf",
+                              "name": "État",
+                              "width": 230,
+                              "height": "fill_container",
+                              "layout": "vertical",
+                              "gap": 6,
+                              "justifyContent": "center",
+                              "children": [
+                                {
+                                  "id": "f4daC",
+                                  "type": "ref",
+                                  "ref": "qgSvx",
+                                  "name": "Pastille",
+                                  "fill": "#E5484D26",
+                                  "descendants": {
+                                    "G1ybHy": {
+                                      "fill": "$accent"
+                                    },
+                                    "mEqIB": {
+                                      "fill": "$accent",
+                                      "content": "Erreur"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "KZTrf",
+                                  "name": "Détail",
+                                  "fill": "$accent",
+                                  "fontFamily": "$font",
+                                  "fontSize": 11,
+                                  "fontWeight": "normal",
+                                  "content": "Connexion demandée"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "f9hlu",
+                                  "name": "Lien reconnecter",
+                                  "fill": "$accent",
+                                  "fontFamily": "$font",
+                                  "fontSize": 12,
+                                  "fontWeight": "600",
+                                  "content": "Reconnecter ›"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "u3uXO",
+                              "name": "Actions",
+                              "width": 84,
+                              "height": "fill_container",
+                              "gap": 14,
+                              "justifyContent": "end",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "u7z4BM",
+                                  "name": "Action rotate-cw",
+                                  "width": 16,
+                                  "height": 16,
+                                  "library": "lucide",
+                                  "icon": "rotate-cw",
+                                  "fill": "$accent"
+                                },
+                                {
+                                  "type": "icon",
+                                  "id": "j1GXth",
+                                  "name": "Action x",
+                                  "width": 16,
+                                  "height": 16,
+                                  "library": "lucide",
+                                  "icon": "x",
+                                  "fill": "$muted"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "gOtzd",
+                          "name": "Ligne Teaser officiel DJ",
+                          "width": "fill_container",
+                          "height": 62,
+                          "stroke": "$line",
+                          "strokeWidth": {
+                            "bottom": 1
+                          },
+                          "fill": "#00000000",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "A71VE",
+                              "name": "Vignette",
+                              "width": 76,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "HiDgp",
+                                  "name": "Image",
+                                  "width": 64,
+                                  "height": 36,
+                                  "fill": "#2F4A3A",
+                                  "cornerRadius": 4,
+                                  "justifyContent": "center",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "O3Ubn",
+                                      "name": "Lecture",
+                                      "width": 14,
+                                      "height": 14,
+                                      "library": "lucide",
+                                      "icon": "play",
+                                      "fill": "#FFFFFF99"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "WGgNQ",
+                              "name": "Vidéo",
+                              "width": "fill_container",
+                              "height": "fill_container",
+                              "layout": "vertical",
+                              "gap": 3,
+                              "justifyContent": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "i2iZj",
+                                  "name": "Titre",
+                                  "width": "fill_container",
+                                  "fill": "$text",
+                                  "fontFamily": "$font",
+                                  "fontSize": 13,
+                                  "fontWeight": "600",
+                                  "content": "Teaser officiel DJI Avata 3",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "bv22B",
+                                  "name": "Chaîne",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "content": "DJI"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "o9H5Je",
+                              "name": "Cellule",
+                              "width": 70,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "FGh0G",
+                                  "name": "Valeur",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "content": "2:14"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "dsOs1",
+                              "name": "Cellule",
+                              "width": 80,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "CEyz9",
+                                  "name": "Valeur",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "content": "412 Mo"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "gZ0qO",
+                              "name": "État",
+                              "width": 230,
+                              "height": "fill_container",
+                              "layout": "vertical",
+                              "gap": 6,
+                              "justifyContent": "center",
+                              "children": [
+                                {
+                                  "id": "n7lRk",
+                                  "type": "ref",
+                                  "ref": "qgSvx",
+                                  "name": "Pastille",
+                                  "fill": "#46A75826",
+                                  "descendants": {
+                                    "G1ybHy": {
+                                      "fill": "$ok"
+                                    },
+                                    "mEqIB": {
+                                      "fill": "$ok",
+                                      "content": "Rangé"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "qjgE4",
+                                  "name": "Détail",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 11,
+                                  "fontWeight": "normal",
+                                  "content": "Rangé · il y a 12 min"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "ry8nb",
+                              "name": "Actions",
+                              "width": 84,
+                              "height": "fill_container",
+                              "gap": 14,
+                              "justifyContent": "end",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "u1NdvF",
+                                  "name": "Action folder-open",
+                                  "width": 16,
+                                  "height": 16,
+                                  "library": "lucide",
+                                  "icon": "folder-open",
+                                  "fill": "$muted"
+                                },
+                                {
+                                  "type": "icon",
+                                  "id": "ncMC4",
+                                  "name": "Action external-link",
+                                  "width": 16,
+                                  "height": 16,
+                                  "library": "lucide",
+                                  "icon": "external-link",
+                                  "fill": "$muted"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "XNbUL",
+                          "name": "Ligne Les ailes volantes",
+                          "width": "fill_container",
+                          "height": 62,
+                          "stroke": "$line",
+                          "strokeWidth": {
+                            "bottom": 1
+                          },
+                          "fill": "#00000000",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "xZD2x",
+                              "name": "Vignette",
+                              "width": 76,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "Kp5yo",
+                                  "name": "Image",
+                                  "width": 64,
+                                  "height": 36,
+                                  "fill": "#3A3F4A",
+                                  "cornerRadius": 4,
+                                  "justifyContent": "center",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "sBFXu",
+                                      "name": "Lecture",
+                                      "width": 14,
+                                      "height": 14,
+                                      "library": "lucide",
+                                      "icon": "play",
+                                      "fill": "#FFFFFF99"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "wb6Iz",
+                              "name": "Vidéo",
+                              "width": "fill_container",
+                              "height": "fill_container",
+                              "layout": "vertical",
+                              "gap": 3,
+                              "justifyContent": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "BIYkQ",
+                                  "name": "Titre",
+                                  "width": "fill_container",
+                                  "fill": "$text",
+                                  "fontFamily": "$font",
+                                  "fontSize": 13,
+                                  "fontWeight": "600",
+                                  "content": "Les ailes volantes de Horten",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "AbaOp",
+                                  "name": "Chaîne",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "content": "Lumières de l'Histoire"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "fist6",
+                              "name": "Cellule",
+                              "width": 70,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "E1Jdl",
+                                  "name": "Valeur",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "content": "31:05"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "KxLYt",
+                              "name": "Cellule",
+                              "width": 80,
+                              "height": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "FVeas",
+                                  "name": "Valeur",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "content": "4,6 Go"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "OBxGA",
+                              "name": "État",
+                              "width": 230,
+                              "height": "fill_container",
+                              "layout": "vertical",
+                              "gap": 6,
+                              "justifyContent": "center",
+                              "children": [
+                                {
+                                  "id": "jOB1W",
+                                  "type": "ref",
+                                  "ref": "qgSvx",
+                                  "name": "Pastille",
+                                  "fill": "#46A75826",
+                                  "descendants": {
+                                    "G1ybHy": {
+                                      "fill": "$ok"
+                                    },
+                                    "mEqIB": {
+                                      "fill": "$ok",
+                                      "content": "Rangé"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "tC6Jn",
+                                  "name": "Détail",
+                                  "fill": "$muted",
+                                  "fontFamily": "$font",
+                                  "fontSize": 11,
+                                  "fontWeight": "normal",
+                                  "content": "Rangé · hier 18:40"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "ZkDth",
+                              "name": "Actions",
+                              "width": 84,
+                              "height": "fill_container",
+                              "gap": 14,
+                              "justifyContent": "end",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "rNWN6",
+                                  "name": "Action folder-open",
+                                  "width": 16,
+                                  "height": 16,
+                                  "library": "lucide",
+                                  "icon": "folder-open",
+                                  "fill": "$muted"
+                                },
+                                {
+                                  "type": "icon",
+                                  "id": "hU5ra",
+                                  "name": "Action external-link",
+                                  "width": 16,
+                                  "height": 16,
+                                  "library": "lucide",
+                                  "icon": "external-link",
+                                  "fill": "$muted"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fpAcl",
+                      "name": "Barre d'état",
+                      "width": "fill_container",
+                      "height": 34,
+                      "stroke": "$line",
+                      "strokeWidth": {
+                        "top": 1
+                      },
+                      "fill": "$panel",
+                      "gap": 24,
+                      "padding": [
+                        0,
+                        28
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "i3iKiH",
+                          "name": "Info activity",
+                          "gap": 7,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "cp1H6",
+                              "name": "Icône",
+                              "width": 13,
+                              "height": 13,
+                              "library": "lucide",
+                              "icon": "activity",
+                              "fill": "$muted"
+                            },
+                            {
+                              "type": "text",
+                              "id": "zX8pM",
+                              "name": "Texte",
+                              "fill": "$muted",
+                              "fontFamily": "$font",
+                              "fontSize": 11,
+                              "fontWeight": "normal",
+                              "content": "2 téléchargements · 1 conversion (carte graphique)"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "BPIgc",
+                          "name": "Info cookie",
+                          "gap": 7,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "P01Kv",
+                              "name": "Icône",
+                              "width": 13,
+                              "height": 13,
+                              "library": "lucide",
+                              "icon": "cookie",
+                              "fill": "$ok"
+                            },
+                            {
+                              "type": "text",
+                              "id": "ykiaw",
+                              "name": "Texte",
+                              "fill": "$ok",
+                              "fontFamily": "$font",
+                              "fontSize": 11,
+                              "fontWeight": "normal",
+                              "content": "Compte de secours : connecté le 28/12"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "tnFGt",
+                          "name": "Info refresh-cw",
+                          "gap": 7,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "Dp2sG",
+                              "name": "Icône",
+                              "width": 13,
+                              "height": 13,
+                              "library": "lucide",
+                              "icon": "refresh-cw",
+                              "fill": "$muted"
+                            },
+                            {
+                              "type": "text",
+                              "id": "mFOdn",
+                              "name": "Texte",
+                              "fill": "$muted",
+                              "fontFamily": "$font",
+                              "fontSize": 11,
+                              "fontWeight": "normal",
+                              "content": "yt-dlp 2026.12.20 · à jour"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "Vl4hF",
+              "x": 0,
+              "y": 36,
+              "name": "Voile flouté",
+              "layoutPosition": "absolute",
+              "width": 1280,
+              "height": 764,
+              "effect": {
+                "type": "background_blur",
+                "radius": 8
+              },
+              "fill": "#16181CB3",
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "aeXeW",
+                  "name": "Fenêtre reconnexion",
+                  "width": 520,
+                  "effect": {
+                    "type": "shadow",
+                    "shadowType": "outer",
+                    "color": "#00000080",
+                    "offset": {
+                      "x": 0,
+                      "y": 12
+                    },
+                    "blur": 40
+                  },
+                  "stroke": "$line",
+                  "fill": "$panel",
+                  "cornerRadius": 12,
+                  "layout": "vertical",
+                  "gap": 18,
+                  "padding": [
+                    28,
+                    30,
+                    26,
+                    30
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "scgMz",
+                      "name": "En-tête",
+                      "width": "fill_container",
+                      "gap": 14,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "r9pP4",
+                          "name": "Pastille icône",
+                          "width": 44,
+                          "height": 44,
+                          "fill": "#E5484D26",
+                          "cornerRadius": 22,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "DrjXS",
+                              "width": 22,
+                              "height": 22,
+                              "library": "lucide",
+                              "icon": "user-round-x",
+                              "fill": "$accent"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "bAQyJ",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "OF0eY",
+                              "fill": "$text",
+                              "fontFamily": "$font",
+                              "fontSize": 18,
+                              "fontWeight": "700",
+                              "content": "YouTube demande une connexion"
+                            },
+                            {
+                              "type": "text",
+                              "id": "K6ghx1",
+                              "fill": "$muted",
+                              "fontFamily": "$font",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "content": "Le compte de secours doit être reconnecté"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "l9VHBi",
+                      "width": "fill_container",
+                      "fill": "$text",
+                      "fontFamily": "$font",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.5,
+                      "content": "YouTube bloque les téléchargements depuis ton PC et les cookies du compte de secours ont expiré. Reconnecte-le : une fenêtre de connexion Google s'ouvre dans Brave, tu y tapes ton mot de passe, elle se ferme toute seule.",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "F2Wnj9",
+                      "name": "Vidéos bloquées",
+                      "width": "fill_container",
+                      "fill": "$panel2",
+                      "cornerRadius": 8,
+                      "layout": "vertical",
+                      "gap": 6,
+                      "padding": [
+                        12,
+                        14
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "vUIdC",
+                          "fill": "$muted",
+                          "fontFamily": "$font",
+                          "fontSize": 12,
+                          "fontWeight": "600",
+                          "content": "2 vidéos attendent — elles repartiront toutes seules"
+                        },
+                        {
+                          "type": "text",
+                          "id": "GcHP4",
+                          "fill": "$text",
+                          "fontFamily": "$font",
+                          "fontSize": 13,
+                          "fontWeight": "normal",
+                          "content": "• Reportage : les pilotes de la Marne"
+                        },
+                        {
+                          "type": "text",
+                          "id": "PrPNw",
+                          "fill": "$text",
+                          "fontFamily": "$font",
+                          "fontSize": 13,
+                          "fontWeight": "normal",
+                          "content": "• Drone Racing League — finale 2016"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "CncBo",
+                      "name": "Boutons",
+                      "width": "fill_container",
+                      "gap": 10,
+                      "padding": [
+                        4,
+                        0,
+                        0,
+                        0
+                      ],
+                      "justifyContent": "end",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "Z2IbFz",
+                          "name": "Plus tard",
+                          "stroke": "$line",
+                          "fill": "$panel2",
+                          "cornerRadius": 6,
+                          "padding": [
+                            10,
+                            16
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "mbjqi",
+                              "fill": "$text",
+                              "fontFamily": "$font",
+                              "fontSize": 13,
+                              "fontWeight": "600",
+                              "content": "Plus tard"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "B6sh6v",
+                          "name": "Reconnecter",
+                          "fill": "$accent",
+                          "cornerRadius": 6,
+                          "gap": 8,
+                          "padding": [
+                            10,
+                            16
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "OHEfb",
+                              "width": 15,
+                              "height": 15,
+                              "library": "lucide",
+                              "icon": "log-in",
+                              "fill": "#FFFFFF"
+                            },
+                            {
+                              "type": "text",
+                              "id": "uyIDg",
+                              "fill": "#FFFFFF",
+                              "fontFamily": "$font",
+                              "fontSize": 13,
+                              "fontWeight": "600",
+                              "content": "Reconnecter le compte de secours"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         }
       ]
     }

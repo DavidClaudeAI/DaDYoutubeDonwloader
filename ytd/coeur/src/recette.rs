@@ -151,12 +151,13 @@ pub fn classer_echec_ytdlp(sortie_erreur: &str, essai: u8, secours_disponible: b
         return ((*message).into(), Suite::Definitive);
     }
     if robot || age {
-        let m = if secours_disponible {
-            "YouTube bloque encore, même avec le compte de secours : reconnecte-le dans les réglages, ou réessaie plus tard."
-        } else {
-            "YouTube demande une connexion : connecte le compte de secours dans les réglages, puis « Réessayer »."
-        };
-        return (m.into(), Suite::Definitive);
+        if !secours_disponible {
+            return ("YouTube demande une connexion : reconnecte le compte de secours, la vidéo repartira seule.".into(), Suite::AttendreConnexion);
+        }
+        return (
+            "YouTube bloque encore, même avec le compte de secours : reconnecte-le, ou réessaie plus tard.".into(),
+            Suite::Definitive,
+        );
     }
     if format {
         return ("YouTube refuse le téléchargement : yt-dlp va être mis à jour, réessaie plus tard.".into(), Suite::Definitive);
@@ -345,8 +346,13 @@ mod tests {
         let (_, s) = classer_echec_ytdlp("ERROR: Sign in to confirm you're not a bot", 2, true);
         assert_eq!(s, Suite::EssaiSuivant(3));
         let (m, s) = classer_echec_ytdlp("ERROR: Sign in to confirm you're not a bot", 1, false);
-        assert_eq!(s, Suite::Definitive);
-        assert!(m.contains("connecte le compte de secours"));
+        assert_eq!(s, Suite::AttendreConnexion);
+        assert!(m.contains("compte de secours"));
+        // Cookies refusés à l'essai 3 : ils viennent d'être effacés, la vidéo attend la reconnexion.
+        let (_, s) = classer_echec_ytdlp("ERROR: Sign in to confirm you're not a bot", 3, false);
+        assert_eq!(s, Suite::AttendreConnexion);
+        let (_, s) = classer_echec_ytdlp("ERROR: Sign in to confirm your age", 1, false);
+        assert_eq!(s, Suite::AttendreConnexion);
         let (m, s) = classer_echec_ytdlp("ERROR: Sign in to confirm you're not a bot", 3, true);
         assert_eq!(s, Suite::Definitive);
         assert!(m.contains("même avec le compte de secours"));

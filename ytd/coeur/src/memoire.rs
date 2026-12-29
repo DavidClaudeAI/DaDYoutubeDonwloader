@@ -14,7 +14,8 @@ use serde_json::Value;
 
 use crate::video_id::VideoId;
 
-pub const VERSION_FORMAT: u32 = 1;
+/// 2 (29/12) : état `attend_connexion` — un logiciel plus ancien le refuse en disant « version plus récente ».
+pub const VERSION_FORMAT: u32 = 2;
 /// Nombre de réponses gardées pour l'idempotence (G16).
 pub const REPONSES_GARDEES: usize = 200;
 
@@ -43,6 +44,9 @@ pub enum Etape {
     Erreur,
     Annulee,
     ProjetInjoignable,
+    /// YouTube demande une connexion et le compte de secours n'est pas connecté : repart seule (essai 3) dès qu'il
+    /// l'est de nouveau.
+    AttendConnexion,
 }
 
 impl Etape {
@@ -75,6 +79,7 @@ impl Etape {
             Etape::Erreur => "erreur",
             Etape::Annulee => "annulee",
             Etape::ProjetInjoignable => "projet_injoignable",
+            Etape::AttendConnexion => "attend_connexion",
         }
     }
 }
@@ -176,9 +181,14 @@ pub struct Memoire {
     pub prochaine_cle: u64,
     #[serde(default)]
     pub reponses: VecDeque<ReponseGardee>,
-    /// Heures (Unix) des essais avec le compte de secours : le plafond de 3 par heure survit à un redémarrage.
+    /// Heures (Unix) des essais avec le compte de secours : le plafond par heure survit à un redémarrage.
     #[serde(default)]
     pub essais_secours: Vec<u64>,
+    /// Le code à usage unique de la dernière « Reconnecter » demandée dans le logiciel, et sa fin de validité (Unix).
+    /// L'extension le renvoie avec les cookies qu'elle envoie d'elle-même : sans lui, pas d'envoi automatique (une
+    /// fenêtre privée ouverte par David ne peut rien déclencher). Jamais écrit sur le disque.
+    #[serde(skip)]
+    pub jeton_secours: Option<(String, u64)>,
 }
 
 fn un() -> u64 {
@@ -199,6 +209,7 @@ impl Default for Memoire {
             prochaine_cle: 1,
             reponses: VecDeque::new(),
             essais_secours: Vec::new(),
+            jeton_secours: None,
         }
     }
 }
@@ -284,7 +295,12 @@ impl Memoire {
     }
 
     fn verifier_version(m: Memoire) -> Result<Memoire, ErreurLecture> {
-        if m.version > VERSION_FORMAT { Err(ErreurLecture::TropRecent(m.version)) } else { Ok(m) }
+        if m.version > VERSION_FORMAT {
+            return Err(ErreurLecture::TropRecent(m.version));
+        }
+        let mut m = m;
+        m.version = VERSION_FORMAT;
+        Ok(m)
     }
 
     /// Écrit la mémoire de façon sûre : temporaire, vidage, ancien → `.bak`, renommage.

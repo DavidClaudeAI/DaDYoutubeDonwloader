@@ -317,6 +317,15 @@ pub fn date_heure_locales() -> (String, String) {
 
 /// Un instant Unix en heure locale : `jj/mm à hh:mm`.
 pub fn date_locale(unix: u64) -> String {
+    heure_locale_brute(unix).map(|l| format!("{:02}/{:02} à {:02}:{:02}", l.wDay, l.wMonth, l.wHour, l.wMinute)).unwrap_or_default()
+}
+
+/// « 14 h 30 » en heure locale.
+pub fn heure_locale(unix: u64) -> String {
+    heure_locale_brute(unix).map(|l| format!("{} h {:02}", l.wHour, l.wMinute)).unwrap_or_default()
+}
+
+fn heure_locale_brute(unix: u64) -> Option<windows::Win32::Foundation::SYSTEMTIME> {
     use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
     use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
     let intervalles = (unix + 11_644_473_600) * 10_000_000;
@@ -324,10 +333,10 @@ pub fn date_locale(unix: u64) -> String {
     let (mut utc, mut local) = (SYSTEMTIME::default(), SYSTEMTIME::default());
     unsafe {
         if FileTimeToSystemTime(&ft, &mut utc).is_err() || SystemTimeToTzSpecificLocalTime(None, &utc, &mut local).is_err() {
-            return String::new();
+            return None;
         }
     }
-    format!("{:02}/{:02} à {:02}:{:02}", local.wDay, local.wMonth, local.wHour, local.wMinute)
+    Some(local)
 }
 
 /// Le descripteur de sécurité effectif d'un tube, en SDDL (pour les tests G1).

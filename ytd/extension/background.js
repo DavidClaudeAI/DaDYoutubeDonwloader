@@ -166,14 +166,17 @@ async function ouvrirConnexionSecours() {
   return { type: "ok" };
 }
 
-async function envoyerCookiesSecours() {
-  const id = await fenetreSecours();
+// Deux chemins. Manuel (« J'ai fini » du popup) : la fenêtre retenue par « Connecter », sans code. Automatique :
+// `auto = { jeton, fenetreId }`, la fenêtre de l'onglet marqué, passée en paramètre et JAMAIS écrite dans le stockage
+// (relecture n° 2 : un code refusé ne doit rien laisser qu'un « J'ai fini » pourrait ensuite envoyer).
+async function envoyerCookiesSecours(auto) {
+  const id = auto ? auto.fenetreId : await fenetreSecours();
   if (id === null) return { type: "erreur", code: "fenetre_privee_absente" };
   let fenetre;
   try {
     fenetre = await chrome.windows.get(id);
   } catch {
-    await chrome.storage.session.remove("fenetreSecours");
+    if (!auto) await chrome.storage.session.remove("fenetreSecours");
     return { type: "erreur", code: "fenetre_privee_absente" };
   }
   if (!fenetre.incognito) return { type: "erreur", code: "fenetre_privee_absente" };
@@ -188,8 +191,12 @@ async function envoyerCookiesSecours() {
   if (!liste.some((c) => c.name === "SAPISID" || c.name === "__Secure-3PSID")) {
     return { type: "erreur", code: "pas_connecte" };
   }
-  const r = await demander("cookies_secours", { liste });
-  if (r.type === "ok") await fermerConnexionSecours();
+  const r = await demander("cookies_secours", auto ? { liste, jeton: auto.jeton } : { liste });
+  if (r.type === "ok") {
+    if (auto) await chrome.storage.session.set({ fenetreSecours: id }); // pour la refermer
+    await fermerConnexionSecours();
+    signaler("");
+  }
   return r;
 }
 
@@ -205,6 +212,96 @@ async function fermerConnexionSecours() {
     return { type: "erreur", code: "fermeture_impossible", detail: e.message };
   }
 }
+
+// ─── Envoi automatique (reconnexion en un clic, 29/12) ───
+//
+// Le logiciel ouvre lui-même une fenêtre privée de Brave sur la page Google, qui revient sur YouTube avec la marque
+// `ytd_secours=<code>` une fois la connexion faite. À ce retour, les cookies partent avec le code. Trois verrous :
+//  1. le logiciel n'accepte que le code de sa dernière « Reconnecter », encore valide (15 min, une seule fois) ;
+//  2. la fenêtre doit avoir été « éligible » à sa naissance : seule fenêtre privée, et aucune session YouTube dans le
+//     magasin privé (jamais une session existante, celle du compte principal par exemple) ;
+//  3. au moment de l'envoi, elle est toujours la seule fenêtre privée.
+// Le logiciel ouvre toujours une NOUVELLE fenêtre (`--new-window`) : si une fenêtre privée existait déjà, la sienne
+// n'est ni éligible ni seule, et l'envoi est refusé.
+// Un code qui a été refusé ou n'a pas pu partir est brûlé : il ne repart jamais (relecture n° 2).
+
+const CODE = /^[0-9a-f]{32}$/;
+let envoiEnCours = false;
+
+async function sessionPriveeVide() {
+  const magasin = await magasinPrive();
+  if (!magasin) return true;
+  const deja = await chrome.cookies.getAll({ domain: "youtube.com", storeId: magasin.id });
+  return !deja.some((c) => COOKIES_SESSION.includes(c.name));
+}
+
+async function retenirSiEligible(id) {
+  const privees = (await chrome.windows.getAll()).filter((w) => w.incognito);
+  if (privees.length !== 1 || privees[0].id !== id || !(await sessionPriveeVide())) return;
+  const { eligibles = [] } = await chrome.storage.session.get("eligibles");
+  if (!eligibles.includes(id)) await chrome.storage.session.set({ eligibles: [...eligibles, id].slice(-5) });
+}
+
+chrome.windows.onCreated.addListener((w) => {
+  if (w.incognito) retenirSiEligible(w.id);
+});
+
+// Brave lancé fermé par le logiciel : la fenêtre peut naître avant que ce service worker écoute. Au réveil, la seule
+// fenêtre privée existante est examinée avec les mêmes règles (la page Google n'a encore posé aucune session YouTube).
+// Réveil garanti au démarrage du profil (relecture n° 3) : sans écouteur, le worker pourrait ne s'éveiller qu'au retour
+// sur YouTube, quand la session existe déjà — la fenêtre ne serait jamais éligible.
+chrome.runtime.onStartup.addListener(() => {});
+chrome.windows.getAll().then((ws) => {
+  const privees = ws.filter((w) => w.incognito);
+  if (privees.length === 1) retenirSiEligible(privees[0].id);
+});
+
+function signaler(texte) {
+  chrome.action.setBadgeBackgroundColor({ color: "#e5484d" });
+  chrome.action.setBadgeText({ text: texte ? "!" : "" });
+  chrome.action.setTitle({ title: texte ? `YouTube Downloader — ${texte}` : "YouTube Downloader" });
+}
+
+const RAISONS = {
+  fenetre_privee_deja_ouverte: "compte de secours non envoyé : ferme toutes les fenêtres privées, puis reconnecte depuis YTD",
+  non_eligible: "compte de secours non envoyé : ferme toutes les fenêtres privées, puis reconnecte depuis YTD",
+  pas_connecte: "compte de secours non envoyé : connexion non terminée, reconnecte depuis YTD",
+  fenetre_privee_absente: "compte de secours non envoyé : fenêtre de connexion perdue, reconnecte depuis YTD",
+  jeton_refuse: "compte de secours non envoyé : reconnexion expirée, relance-la depuis YTD",
+  logiciel_ferme: "compte de secours non envoyé : YouTube Downloader est fermé",
+  delai_depasse: "compte de secours non envoyé : YouTube Downloader ne répond pas, reconnecte depuis YTD",
+  liaison_cassee: "compte de secours non envoyé : liaison avec YouTube Downloader coupée",
+};
+
+chrome.tabs.onUpdated.addListener((_tabId, info, tab) => {
+  if (!tab.incognito || info.status !== "complete" || envoiEnCours) return;
+  let url;
+  try {
+    url = new URL(tab.url || "");
+  } catch {
+    return;
+  }
+  const jeton = url.searchParams.get("ytd_secours");
+  if (url.hostname !== "www.youtube.com" || !CODE.test(jeton || "")) return;
+  envoiEnCours = true; // posé avant tout `await` : deux « complete » de suite n'envoient qu'une fois
+  (async () => {
+    const { brules = [], eligibles = [] } = await chrome.storage.session.get(["brules", "eligibles"]);
+    if (brules.includes(jeton)) return;
+    // Le code est brûlé dès maintenant : quoi qu'il arrive, il ne servira qu'à cette tentative.
+    await chrome.storage.session.set({ brules: [...brules, jeton].slice(-20) });
+    const r = eligibles.includes(tab.windowId)
+      ? await envoyerCookiesSecours({ jeton, fenetreId: tab.windowId })
+      : { type: "erreur", code: "non_eligible" };
+    if (r.type !== "ok") {
+      const code = r.code ?? r.type;
+      signaler(RAISONS[code] || `compte de secours non envoyé (${code})`);
+    }
+  })()
+    .catch((e) => signaler(`compte de secours non envoyé (${e.message})`))
+    .finally(() => {
+      envoiEnCours = false;
+    });
+});
 
 // ─── Messages du popup et de la page ───
 

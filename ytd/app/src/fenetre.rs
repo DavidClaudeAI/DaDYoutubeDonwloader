@@ -54,6 +54,12 @@ struct Appli {
     toasts: RefCell<Vec<ToastActif>>,
     minuteur_toasts: Timer,
     prochain_toast: Cell<u64>,
+    /// Fenêtre de reconnexion : nombre de vidéos en attente de connexion quand David a dit « Plus tard » (elle revient
+    /// seulement si une autre vidéo se met à attendre, ou par « Reconnecter › » sur une ligne).
+    connexion_ecartee: Cell<usize>,
+    /// Quand Brave a été ouvert pour la connexion (au-delà de 3 min sans résultat : une piste est affichée).
+    connexion_lancee_a: Cell<Option<Instant>>,
+    connexion_etat: RefCell<String>,
 }
 
 /// Ce qui s'exécute quand David répond « oui » à une question.
@@ -96,7 +102,11 @@ fn ligne_ui(m: &Memoire, l: &Ligne, vignette: Image) -> LigneUi {
     let infos = l.infos.as_ref();
     let p = (l.progression * 100.0).round() as i32;
     let (etat, detail, genre) = match l.etape {
-        Etape::EnAttente => ("En attente".to_string(), m.position(l.cle).map(|n| format!("{} dans la file", rang(n))).unwrap_or_default(), "attente"),
+        Etape::EnAttente => match l.prochain_essai_a {
+            // Plafond du compte de secours atteint : elle repartira seule à l'heure dite.
+            Some(t) => ("En attente".to_string(), format!("Attend un essai libre · vers {}", crate::systeme::heure_locale(t)), "pause"),
+            None => ("En attente".to_string(), m.position(l.cle).map(|n| format!("{} dans la file", rang(n))).unwrap_or_default(), "attente"),
+        },
         Etape::Informations => ("Informations…".into(), String::new(), "telechargement"),
         Etape::Telechargement => (format!("{p} % · Téléchargement"), if l.essai > 1 { format!("essai {}", l.essai) } else { String::new() }, "telechargement"),
         Etape::Telechargee => ("En attente de conversion".into(), l.erreur.clone().unwrap_or_default(), "attente"),
@@ -115,6 +125,7 @@ fn ligne_ui(m: &Memoire, l: &Ligne, vignette: Image) -> LigneUi {
         Etape::Erreur => ("Erreur".into(), l.erreur.clone().unwrap_or_default(), "erreur"),
         Etape::Annulee => ("Annulée".into(), String::new(), "attente"),
         Etape::ProjetInjoignable => ("En attente du disque".into(), l.erreur.clone().unwrap_or_default(), "pause"),
+        Etape::AttendConnexion => ("Connexion demandée".into(), String::new(), "erreur"),
     };
     let e = l.etape;
     LigneUi {
@@ -128,7 +139,11 @@ fn ligne_ui(m: &Memoire, l: &Ligne, vignette: Image) -> LigneUi {
         detail: detail.into(),
         progression: l.progression,
         genre: genre.into(),
-        peut_pause: matches!(e, Etape::EnAttente | Etape::Informations | Etape::Telechargement | Etape::Telechargee | Etape::Preparation | Etape::ProjetInjoignable),
+        peut_pause: matches!(
+            e,
+            Etape::EnAttente | Etape::Informations | Etape::Telechargement | Etape::Telechargee | Etape::Preparation | Etape::ProjetInjoignable | Etape::AttendConnexion
+        ),
+        peut_reconnecter: e == Etape::AttendConnexion,
         peut_reprendre: e == Etape::EnPause,
         peut_annuler: !matches!(e, Etape::Rangee | Etape::Annulee),
         peut_reessayer: e == Etape::Erreur,
@@ -172,6 +187,9 @@ pub fn lancer(service: Arc<Service>, moteur: Arc<Moteur>, au_demarrage: bool) ->
         toasts: RefCell::new(Vec::new()),
         minuteur_toasts: Timer::default(),
         prochain_toast: Cell::new(0),
+        connexion_ecartee: Cell::new(0),
+        connexion_lancee_a: Cell::new(None),
+        connexion_etat: RefCell::new(String::new()),
     });
     a.principale.set_lignes(ModelRc::from(a.lignes.clone()));
     a.principale.set_projets(ModelRc::from(a.projets.clone()));
@@ -514,6 +532,35 @@ fn brancher(a: &Rc<Appli>) {
             rafraichir(a);
         });
     });
+    p.on_montrer_connexion(|| {
+        avec(|a| {
+            a.connexion_ecartee.set(0);
+            rafraichir(a);
+        });
+    });
+    p.on_connexion_plus_tard(|| {
+        avec(|a| {
+            a.connexion_ecartee.set(a.service.lire(Memoire::lignes_attendant_connexion));
+            rafraichir(a);
+        });
+    });
+    p.on_reconnecter(|| {
+        avec(|a| {
+            // Un nouveau code à chaque clic : seul le dernier, pendant 15 min, permet l'envoi automatique.
+            let ouvert = bureau::nouveau_jeton().and_then(|jeton| {
+                a.service.modifier(|m| m.jeton_secours = Some((jeton.clone(), maintenant() + 900)));
+                bureau::ouvrir_connexion_secours(&jeton)
+            });
+            match ouvert {
+                Ok(()) => {
+                    a.connexion_lancee_a.set(Some(Instant::now()));
+                    a.connexion_etat.borrow_mut().clear();
+                }
+                Err(e) => *a.connexion_etat.borrow_mut() = e,
+            }
+            rafraichir(a);
+        });
+    });
     p.on_reglages(|| {
         avec(|a| {
             remplir_reglages(a);
@@ -670,7 +717,7 @@ fn remplir_reglages(a: &Rc<Appli>) {
     a.reglages.set_secours(
         match secours_le {
             Some(t) if connecte => format!(
-                "Connecté {}. Utilisé seulement si YouTube bloque. Ton compte principal n'est jamais lu. Pour le reconnecter : popup de l'extension › Réglages.",
+                "Connecté {}. Utilisé seulement si YouTube bloque. Ton compte principal n'est jamais lu. Quand ses cookies expirent, YouTube Downloader propose de le reconnecter.",
                 date(t)
             ),
             _ => "Non connecté. Pour le connecter : popup de l'extension sur une page YouTube › Réglages › Connecter.".into(),
@@ -891,6 +938,8 @@ fn rafraichir(a: &Rc<Appli>) {
         a.lignes.set_vec(Vec::new());
     }
 
+    remplir_connexion(a, &m);
+
     // Barre d'état et icône.
     let (etat, actif) = etat_court(&m);
     p.set_en_pause(m.tout_en_pause);
@@ -912,6 +961,40 @@ fn rafraichir(a: &Rc<Appli>) {
     if let Some(z) = a.zone.borrow().as_ref() {
         z.mettre_a_jour(&etat, &actif, m.tout_en_pause);
     }
+}
+
+/// La fenêtre de reconnexion du compte de secours (maquette, planche 6) : affichée tant que des vidéos attendent la
+/// connexion, sauf après « Plus tard » ; refermée toute seule quand les cookies arrivent (les vidéos repartent).
+fn remplir_connexion(a: &Rc<Appli>, m: &Memoire) {
+    let p = &a.principale;
+    let attente: Vec<&Ligne> = m.lignes.iter().filter(|l| l.etape == Etape::AttendConnexion).collect();
+    let n = attente.len();
+    if n == 0 {
+        a.connexion_ecartee.set(0);
+        a.connexion_lancee_a.set(None);
+        a.connexion_etat.borrow_mut().clear();
+        p.set_connexion_visible(false);
+        return;
+    }
+    if n < a.connexion_ecartee.get() {
+        a.connexion_ecartee.set(n);
+    }
+    let titre = |l: &Ligne| l.infos.as_ref().map(|i| i.titre.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| l.video.url());
+    let mut videos: Vec<SharedString> = attente.iter().take(4).map(|l| titre(l).into()).collect();
+    if n > 4 {
+        videos.push(format!("et {} autre{}", n - 4, if n - 4 > 1 { "s" } else { "" }).into());
+    }
+    let resume = if n == 1 { "1 vidéo attend — elle repartira toute seule".to_string() } else { format!("{n} vidéos attendent — elles repartiront toutes seules") };
+    let lancee = a.connexion_lancee_a.get();
+    if lancee.is_some_and(|t| t.elapsed() > Duration::from_secs(180)) && a.connexion_etat.borrow().is_empty() {
+        *a.connexion_etat.borrow_mut() =
+            "Rien ne se passe ? Ferme toutes les fenêtres privées de Brave puis « Rouvrir », et vérifie que l'extension YTD est autorisée en navigation privée (brave://extensions › Détails).".into();
+    }
+    p.set_connexion_resume(resume.into());
+    p.set_connexion_videos(ModelRc::new(VecModel::from(videos)));
+    p.set_connexion_lancee(lancee.is_some());
+    p.set_connexion_etat(a.connexion_etat.borrow().as_str().into());
+    p.set_connexion_visible(n > a.connexion_ecartee.get());
 }
 
 // ─── Toasts (maquette, planche 4 ; remplacent les notifications Windows, banc du 28/12) ───

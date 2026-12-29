@@ -34,6 +34,9 @@ pub enum Suite {
     PlusTard(u64),
     /// Le fichier téléchargé est absent ou illisible : erreur, et « Réessayer » repart du téléchargement.
     Retelecharger,
+    /// YouTube demande une connexion et le compte de secours n'est pas connecté : la vidéo attend la reconnexion, puis
+    /// repart seule à l'essai 3 ([`Memoire::compte_de_secours_revenu`]).
+    AttendreConnexion,
 }
 
 /// La forme « en attente » d'une étape : où une vidéo reprend quand on la relance.
@@ -119,6 +122,7 @@ impl Memoire {
             Etape::EnAttente | Etape::Informations | Etape::Telechargement => Etape::EnAttente,
             Etape::Telechargee | Etape::Preparation => Etape::Telechargee,
             Etape::ProjetInjoignable => l.reprendre.unwrap_or(Etape::EnAttente),
+            Etape::AttendConnexion => Etape::AttendConnexion,
             Etape::Verification => return Err(Refus::Impossible("La vérification se termine dans un instant.")),
             _ => return Err(Refus::Impossible("Cette vidéo ne peut pas être mise en pause.")),
         };
@@ -214,8 +218,10 @@ impl Memoire {
         let mut actions = Vec::new();
         for l in &mut self.lignes {
             match l.etape {
-                Etape::EnAttente if telechargements < max => {
+                Etape::EnAttente if telechargements < max && l.prochain_essai_a.is_none_or(|t| t <= maintenant) => {
                     l.etape = Etape::Informations;
+                    l.prochain_essai_a = None;
+                    l.erreur = None;
                     l.execution += 1;
                     l.source = None;
                     l.progression = 0.0;
@@ -304,6 +310,17 @@ impl Memoire {
                 l.etape = Etape::EnAttente;
                 l.essai = n;
             }
+            // Plafond du compte de secours atteint : la vidéo garde son essai et attend l'heure dite, sans erreur.
+            Suite::PlusTard(t) if l.etape.occupe_telechargement() => {
+                l.etape = Etape::EnAttente;
+                l.prochain_essai_a = Some(t);
+                l.erreur = Some(message.to_string());
+            }
+            Suite::AttendreConnexion if l.etape.occupe_telechargement() => {
+                l.etape = Etape::AttendConnexion;
+                l.essai = 3;
+                l.erreur = Some(message.to_string());
+            }
             Suite::PlusTard(t) if l.etape.occupe_preparation() => {
                 l.etape = Etape::Telechargee;
                 l.prochain_essai_a = Some(t);
@@ -337,6 +354,47 @@ impl Memoire {
             }
         }
         a_arreter
+    }
+
+    /// Réserve un essai avec le compte de secours, au plus `max` par heure glissante. `Ok(jeton)` : accordé (le jeton
+    /// sert à le rendre, [`Memoire::rendre_essai_secours`]) ; `Err(t)` : plafond atteint, prochain essai libre à `t`.
+    pub fn reserver_essai_secours(&mut self, maintenant: u64, max: usize) -> Result<u64, u64> {
+        self.essais_secours.retain(|t| maintenant.saturating_sub(*t) <= 3600);
+        if self.essais_secours.len() >= max.max(1) {
+            let plus_ancien = self.essais_secours.iter().min().copied().unwrap_or(maintenant);
+            return Err(plus_ancien + 3601);
+        }
+        self.essais_secours.push(maintenant);
+        Ok(maintenant)
+    }
+
+    /// Rend un essai qui n'a pas servi (cookies refusés : YouTube n'a rien servi avec ce compte).
+    pub fn rendre_essai_secours(&mut self, jeton: u64) {
+        if let Some(i) = self.essais_secours.iter().rposition(|t| *t == jeton) {
+            self.essais_secours.remove(i);
+        }
+    }
+
+    /// Combien de vidéos attendent la reconnexion du compte de secours.
+    pub fn lignes_attendant_connexion(&self) -> usize {
+        self.lignes.iter().filter(|l| l.etape == Etape::AttendConnexion).count()
+    }
+
+    /// Le compte de secours vient d'être connecté : les vidéos qui l'attendaient repartent (essai 3), y compris celles
+    /// mises en pause ou dont le disque est absent entre-temps (elles reprendront « en attente »). Renvoie le nombre de
+    /// vidéos relancées tout de suite.
+    pub fn compte_de_secours_revenu(&mut self) -> usize {
+        let mut relancees = 0;
+        for l in &mut self.lignes {
+            if l.etape == Etape::AttendConnexion {
+                l.etape = Etape::EnAttente;
+                l.erreur = None;
+                relancees += 1;
+            } else if l.reprendre == Some(Etape::AttendConnexion) {
+                l.reprendre = Some(Etape::EnAttente);
+            }
+        }
+        relancees
     }
 
     /// Le disque est revenu : reprise automatique.
@@ -541,6 +599,94 @@ mod tests {
         m.echec(c, "carte graphique occupée", Suite::PlusTard(600)).expect("D3");
         assert!(m.demarrer_suivantes(599).is_empty());
         assert_eq!(m.demarrer_suivantes(600), vec![Action::Preparer(c)]);
+    }
+
+    #[test]
+    fn plafond_du_compte_de_secours_la_video_attend_sans_erreur_et_garde_son_essai() {
+        let (mut m, p) = memoire();
+        let c = cle(m.ajouter(vid(1), &p, false, 0).expect("ajout"));
+        m.demarrer_suivantes(0);
+        m.echec(c, "y", Suite::EssaiSuivant(3)).expect("3");
+        m.demarrer_suivantes(0);
+        m.echec(c, "attend un essai libre", Suite::PlusTard(900)).expect("plafond");
+        let l = m.ligne(c).expect("l");
+        assert_eq!((l.etape, l.essai, l.prochain_essai_a), (Etape::EnAttente, 3, Some(900)));
+        assert!(m.demarrer_suivantes(899).is_empty());
+        assert_eq!(m.demarrer_suivantes(900), vec![Action::Telecharger(c)]);
+        let l = m.ligne(c).expect("l");
+        assert_eq!((l.essai, l.prochain_essai_a, l.erreur.as_deref()), (3, None, None));
+    }
+
+    #[test]
+    fn une_video_qui_attend_le_plafond_ne_bloque_pas_les_suivantes() {
+        let (mut m, p) = memoire();
+        let c = cle(m.ajouter(vid(1), &p, false, 0).expect("1"));
+        m.reglages.simultanes = 1;
+        m.demarrer_suivantes(0);
+        m.echec(c, "plafond", Suite::PlusTard(900)).expect("plafond");
+        let d = cle(m.ajouter(vid(2), &p, false, 0).expect("2"));
+        assert_eq!(m.demarrer_suivantes(10), vec![Action::Telecharger(d)]);
+    }
+
+    #[test]
+    fn attente_de_connexion_puis_reprise_a_l_essai_3_quand_le_compte_revient() {
+        let (mut m, p) = memoire();
+        let c = cle(m.ajouter(vid(1), &p, false, 0).expect("ajout"));
+        let autre = cle(m.ajouter(vid(2), &p, false, 0).expect("autre"));
+        m.demarrer_suivantes(0);
+        m.echec(c, "YouTube demande une connexion", Suite::AttendreConnexion).expect("connexion");
+        let l = m.ligne(c).expect("l");
+        assert_eq!((l.etape, l.essai), (Etape::AttendConnexion, 3));
+        assert!(m.lignes_attendant_connexion() == 1);
+        assert!(!m.demarrer_suivantes(0).contains(&Action::Telecharger(c)), "n'est pas relancée sans le compte");
+        assert_eq!(m.compte_de_secours_revenu(), 1);
+        let l = m.ligne(c).expect("l");
+        assert_eq!((l.etape, l.essai, l.erreur.as_deref()), (Etape::EnAttente, 3, None));
+        assert_eq!(m.ligne(autre).expect("autre").etape, Etape::Informations);
+    }
+
+    #[test]
+    fn attente_de_connexion_se_met_en_pause_et_s_annule() {
+        let (mut m, p) = memoire();
+        let c = cle(m.ajouter(vid(1), &p, false, 0).expect("ajout"));
+        m.demarrer_suivantes(0);
+        m.echec(c, "connexion", Suite::AttendreConnexion).expect("connexion");
+        m.pause(c).expect("pause");
+        m.reprendre(c).expect("reprendre");
+        assert_eq!(m.ligne(c).expect("l").etape, Etape::AttendConnexion);
+        m.annuler(c).expect("annuler");
+        assert_eq!(m.compte_de_secours_revenu(), 0);
+    }
+
+    #[test]
+    fn attente_de_connexion_survit_au_redemarrage() {
+        let (mut m, p) = memoire();
+        let c = cle(m.ajouter(vid(1), &p, false, 0).expect("ajout"));
+        m.demarrer_suivantes(0);
+        m.echec(c, "connexion", Suite::AttendreConnexion).expect("connexion");
+        m.apres_redemarrage(5, |_| false);
+        assert_eq!(m.ligne(c).expect("l").etape, Etape::AttendConnexion);
+    }
+
+    #[test]
+    fn plafond_d_essais_avec_le_compte_de_secours_par_heure_glissante() {
+        let mut m = Memoire::default();
+        for i in 0..10 {
+            assert_eq!(m.reserver_essai_secours(100 + i, 10), Ok(100 + i));
+        }
+        assert_eq!(m.reserver_essai_secours(200, 10), Err(100 + 3601), "le plus ancien libère sa place");
+        assert_eq!(m.reserver_essai_secours(3701, 10), Ok(3701), "une heure après, la place est libre");
+    }
+
+    #[test]
+    fn un_essai_rendu_ne_compte_plus() {
+        let mut m = Memoire::default();
+        let j = m.reserver_essai_secours(50, 1).expect("1er");
+        assert!(m.reserver_essai_secours(60, 1).is_err());
+        m.rendre_essai_secours(j);
+        assert_eq!(m.reserver_essai_secours(60, 1), Ok(60));
+        m.rendre_essai_secours(999);
+        assert_eq!(m.essais_secours, vec![60], "un jeton inconnu ne retire rien");
     }
 
     #[test]
