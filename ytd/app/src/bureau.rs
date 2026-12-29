@@ -140,7 +140,9 @@ pub fn nouveau_jeton() -> Result<String, String> {
 pub fn ouvrir_connexion_secours(jeton: &str) -> Result<(), String> {
     let brave = chemin_brave().ok_or("Brave est introuvable sur ce PC : connecte le compte de secours depuis l'extension.")?;
     std::process::Command::new(&brave)
-        .args(["--incognito", &format!("{URL_CONNEXION_SECOURS}{jeton}")])
+        // `--new-window` : jamais un onglet dans une fenêtre privée existante (déjà connectée à un autre compte, peut-être) ;
+        // l'extension refuse alors l'envoi, notre fenêtre n'étant pas la seule fenêtre privée.
+        .args(["--incognito", "--new-window", &format!("{URL_CONNEXION_SECOURS}{jeton}")])
         .spawn()
         .map(|_| journal::ecrire("logiciel", "fenêtre privée de Brave ouverte pour le compte de secours"))
         .map_err(|e| format!("Brave ne s'est pas lancé ({e})."))

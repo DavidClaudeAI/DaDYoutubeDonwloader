@@ -21,7 +21,8 @@ aller dans l'extension › Réglages › Connecter › « J'ai fini ». Trop lon
    seulement (jamais sur le disque) pendant 15 min ; l'adresse revient sur `?ytd_secours=<code>` et l'extension
    renvoie le code avec les cookies. Le logiciel refuse un envoi automatique sans le bon code, expiré ou déjà servi :
    une fenêtre privée ouverte par David (compte principal compris) ne peut rien déclencher. L'extension exige aussi
-   que la fenêtre soit la seule fenêtre privée. Le parcours manuel du popup (« J'ai fini ») est inchangé.
+   que la fenêtre ait été, à sa naissance, la seule fenêtre privée et sans session YouTube, et qu'elle le soit encore
+   à l'envoi ; YTD ouvre toujours une nouvelle fenêtre (`--new-window`). Un code ne sert qu'à une tentative. Le parcours manuel du popup (« J'ai fini ») est inchangé.
 3. **Nouvel état « attend la connexion »** (`attend_connexion`) au lieu d'« erreur » : la vidéo garde l'essai 3 et
    repart seule à la réception des cookies (même écriture que la connexion).
 4. **Plafond : 10 essais par heure** (David). Atteint : la vidéo reste « en attente » avec l'heure du prochain essai

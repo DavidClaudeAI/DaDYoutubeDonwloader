@@ -221,6 +221,8 @@ async function fermerConnexionSecours() {
 //  2. la fenêtre doit avoir été « éligible » à sa naissance : seule fenêtre privée, et aucune session YouTube dans le
 //     magasin privé (jamais une session existante, celle du compte principal par exemple) ;
 //  3. au moment de l'envoi, elle est toujours la seule fenêtre privée.
+// Le logiciel ouvre toujours une NOUVELLE fenêtre (`--new-window`) : si une fenêtre privée existait déjà, la sienne
+// n'est ni éligible ni seule, et l'envoi est refusé.
 // Un code qui a été refusé ou n'a pas pu partir est brûlé : il ne repart jamais (relecture n° 2).
 
 const CODE = /^[0-9a-f]{32}$/;
@@ -246,6 +248,9 @@ chrome.windows.onCreated.addListener((w) => {
 
 // Brave lancé fermé par le logiciel : la fenêtre peut naître avant que ce service worker écoute. Au réveil, la seule
 // fenêtre privée existante est examinée avec les mêmes règles (la page Google n'a encore posé aucune session YouTube).
+// Réveil garanti au démarrage du profil (relecture n° 3) : sans écouteur, le worker pourrait ne s'éveiller qu'au retour
+// sur YouTube, quand la session existe déjà — la fenêtre ne serait jamais éligible.
+chrome.runtime.onStartup.addListener(() => {});
 chrome.windows.getAll().then((ws) => {
   const privees = ws.filter((w) => w.incognito);
   if (privees.length === 1) retenirSiEligible(privees[0].id);
@@ -260,11 +265,11 @@ function signaler(texte) {
 const RAISONS = {
   fenetre_privee_deja_ouverte: "compte de secours non envoyé : ferme toutes les fenêtres privées, puis reconnecte depuis YTD",
   non_eligible: "compte de secours non envoyé : ferme toutes les fenêtres privées, puis reconnecte depuis YTD",
-  pas_connecte: "compte de secours non envoyé : la connexion n'est pas terminée",
+  pas_connecte: "compte de secours non envoyé : connexion non terminée, reconnecte depuis YTD",
   fenetre_privee_absente: "compte de secours non envoyé : fenêtre de connexion perdue, reconnecte depuis YTD",
   jeton_refuse: "compte de secours non envoyé : reconnexion expirée, relance-la depuis YTD",
   logiciel_ferme: "compte de secours non envoyé : YouTube Downloader est fermé",
-  delai_depasse: "compte de secours non envoyé : YouTube Downloader ne répond pas",
+  delai_depasse: "compte de secours non envoyé : YouTube Downloader ne répond pas, reconnecte depuis YTD",
   liaison_cassee: "compte de secours non envoyé : liaison avec YouTube Downloader coupée",
 };
 

@@ -620,7 +620,7 @@ impl Moteur {
             let besoin = ctx.ligne.infos.as_ref().and_then(|i| i.taille).map_or(1 << 30, |t| t + t / 5);
             return self.injoignable(&ctx.projet, "Disque plein : libère de la place, la file reprendra seule.", besoin);
         }
-        if self.cookies_refuses(erreurs, essai) {
+        if self.cookies_refuses(erreurs, essai) && self.secours_disponible() {
             // Anciens cookies refusés, mais David a reconnecté pendant l'essai : nouvel essai avec les nouveaux (le
             // filet de `tour` relance aussitôt la vidéo, le compte étant connecté).
             return self.echec(ctx, "cookies renouvelés pendant l'essai : nouvel essai", Suite::AttendreConnexion);
