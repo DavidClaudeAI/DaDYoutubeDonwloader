@@ -546,7 +546,12 @@ fn brancher(a: &Rc<Appli>) {
     });
     p.on_reconnecter(|| {
         avec(|a| {
-            match bureau::ouvrir_connexion_secours() {
+            // Un nouveau code à chaque clic : seul le dernier, pendant 15 min, permet l'envoi automatique.
+            let ouvert = bureau::nouveau_jeton().and_then(|jeton| {
+                a.service.modifier(|m| m.jeton_secours = Some((jeton.clone(), maintenant() + 900)));
+                bureau::ouvrir_connexion_secours(&jeton)
+            });
+            match ouvert {
                 Ok(()) => {
                     a.connexion_lancee_a.set(Some(Instant::now()));
                     a.connexion_etat.borrow_mut().clear();
@@ -712,7 +717,7 @@ fn remplir_reglages(a: &Rc<Appli>) {
     a.reglages.set_secours(
         match secours_le {
             Some(t) if connecte => format!(
-                "Connecté {}. Utilisé seulement si YouTube bloque. Ton compte principal n'est jamais lu. Pour le reconnecter : popup de l'extension › Réglages.",
+                "Connecté {}. Utilisé seulement si YouTube bloque. Ton compte principal n'est jamais lu. Quand ses cookies expirent, YouTube Downloader propose de le reconnecter.",
                 date(t)
             ),
             _ => "Non connecté. Pour le connecter : popup de l'extension sur une page YouTube › Réglages › Connecter.".into(),
@@ -983,7 +988,7 @@ fn remplir_connexion(a: &Rc<Appli>, m: &Memoire) {
     let lancee = a.connexion_lancee_a.get();
     if lancee.is_some_and(|t| t.elapsed() > Duration::from_secs(180)) && a.connexion_etat.borrow().is_empty() {
         *a.connexion_etat.borrow_mut() =
-            "Rien ne se passe ? Vérifie que l'extension YTD est autorisée en navigation privée (brave://extensions › Détails).".into();
+            "Rien ne se passe ? Ferme toutes les fenêtres privées de Brave puis « Rouvrir », et vérifie que l'extension YTD est autorisée en navigation privée (brave://extensions › Détails).".into();
     }
     p.set_connexion_resume(resume.into());
     p.set_connexion_videos(ModelRc::new(VecModel::from(videos)));

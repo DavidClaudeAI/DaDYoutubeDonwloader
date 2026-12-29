@@ -119,16 +119,28 @@ fn chemin_brave() -> Option<PathBuf> {
 }
 
 /// La page de connexion Google pour YouTube, qui revient sur YouTube avec la marque que l'extension reconnaît
-/// (`ytd_secours=1`) : c'est à ce retour qu'elle sait que la connexion est faite. Adresse fixe, sans aucune donnée.
-pub const URL_CONNEXION_SECOURS: &str =
-    "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F%3Fytd_secours%3D1";
+/// (`ytd_secours=<code>`) : c'est à ce retour qu'elle sait que la connexion est faite, et elle renvoie le code avec les
+/// cookies (le logiciel refuse tout envoi automatique sans le code de la dernière « Reconnecter »).
+const URL_CONNEXION_SECOURS: &str =
+    "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F%3Fytd_secours%3D";
 
-/// Ouvre une fenêtre privée de Brave sur la page de connexion du compte de secours. Brave déjà lancé : la fenêtre
-/// s'ouvre dans l'instance en cours ; fermé : il démarre (l'extension, autorisée en navigation privée, fait la suite).
-pub fn ouvrir_connexion_secours() -> Result<(), String> {
+/// Un code de reconnexion : 128 bits du générateur de Windows, en 32 chiffres hexadécimaux.
+pub fn nouveau_jeton() -> Result<String, String> {
+    use windows::Win32::Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom};
+    let mut octets = [0u8; 16];
+    unsafe { BCryptGenRandom(None, &mut octets, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }
+        .ok()
+        .map_err(|e| format!("tirage du code impossible ({e})"))?;
+    Ok(octets.iter().map(|o| format!("{o:02x}")).collect())
+}
+
+/// Ouvre une fenêtre privée de Brave sur la page de connexion du compte de secours, marquée du code `jeton`. Brave
+/// déjà lancé : la fenêtre s'ouvre dans l'instance en cours ; fermé : il démarre (l'extension, autorisée en
+/// navigation privée, fait la suite).
+pub fn ouvrir_connexion_secours(jeton: &str) -> Result<(), String> {
     let brave = chemin_brave().ok_or("Brave est introuvable sur ce PC : connecte le compte de secours depuis l'extension.")?;
     std::process::Command::new(&brave)
-        .args(["--incognito", URL_CONNEXION_SECOURS])
+        .args(["--incognito", &format!("{URL_CONNEXION_SECOURS}{jeton}")])
         .spawn()
         .map(|_| journal::ecrire("logiciel", "fenêtre privée de Brave ouverte pour le compte de secours"))
         .map_err(|e| format!("Brave ne s'est pas lancé ({e})."))
@@ -140,10 +152,17 @@ mod tests {
 
     #[test]
     fn la_page_de_connexion_revient_sur_youtube_avec_la_marque_de_l_extension() {
-        // Doit rester identique à URL_CONNEXION de extension/background.js.
         assert!(URL_CONNEXION_SECOURS.starts_with("https://accounts.google.com/ServiceLogin?service=youtube&continue="));
-        assert!(URL_CONNEXION_SECOURS.ends_with("https%3A%2F%2Fwww.youtube.com%2F%3Fytd_secours%3D1"));
-        let js = include_str!("../../extension/background.js");
-        assert!(js.contains(r#"encodeURIComponent("https://www.youtube.com/?ytd_secours=1")"#));
+        assert!(URL_CONNEXION_SECOURS.ends_with("https%3A%2F%2Fwww.youtube.com%2F%3Fytd_secours%3D"));
+        // L'extension lit la même marque (extension/background.js).
+        assert!(include_str!("../../extension/background.js").contains(r#"searchParams.get("ytd_secours")"#));
+    }
+
+    #[test]
+    fn le_code_de_reconnexion_a_la_forme_attendue_par_le_protocole_et_change_a_chaque_fois() {
+        let a = nouveau_jeton().expect("a");
+        let b = nouveau_jeton().expect("b");
+        assert!(ytd_coeur::protocole::jeton_valide(&a) && ytd_coeur::protocole::jeton_valide(&b));
+        assert_ne!(a, b);
     }
 }

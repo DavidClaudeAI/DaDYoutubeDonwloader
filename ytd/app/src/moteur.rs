@@ -30,6 +30,12 @@ const ATTENTE_NVENC: u64 = 600;
 /// Au plus 10 essais avec le compte de secours par heure, tous projets confondus (compteur gardé dans la mémoire ;
 /// David, 29/12 : 3 était trop peu quand YouTube bloque tout). Plafond atteint : la vidéo attend, sans erreur.
 const ESSAIS_SECOURS_PAR_HEURE: usize = 10;
+/// Un essai avec le compte de secours : le jeton réservé dans le plafond, et la connexion dont viennent ses cookies.
+#[derive(Debug, Clone, Copy)]
+struct Essai {
+    jeton: u64,
+    connecte_le: Option<u64>,
+}
 /// Un projet injoignable n'est revérifié qu'une fois par minute (revue n° 2 : pas de boucle de requêtes).
 const ATTENTE_REPRISE: u64 = 60;
 
@@ -158,6 +164,11 @@ impl Moteur {
 
     fn tour(self: &Arc<Self>) {
         self.reprendre_projets();
+        // Filet (revue du 29/12) : une vidéo passée « attend la connexion » juste après l'arrivée des cookies repart
+        // quand même.
+        if self.secours_disponible() && self.service.lire(|m| m.lignes_attendant_connexion() > 0) {
+            self.service.modifier(|m| m.compte_de_secours_revenu());
+        }
         // Mise à jour de yt-dlp : décidée d'après la mémoire (aucune vidéo active), AVANT de démarrer quoi que ce
         // soit, et bornée dans le temps (revue n° 2).
         let rien_actif = self.service.lire(|m| !m.lignes.iter().any(|l| l.etape.active())) && self.taches().is_empty();
@@ -554,7 +565,7 @@ impl Moteur {
     /// Une copie des cookies du compte de secours pour l'essai 3, avec le jeton de l'essai réservé (plafond par heure,
     /// compteur gardé dans la mémoire : il survit à un redémarrage). Sans compte, la vidéo attend la reconnexion ;
     /// plafond atteint, elle attend le prochain essai libre.
-    fn cookies_pour(&self, ligne: &Ligne) -> Result<Option<(secours::CopieEssai, u64)>, (String, Suite)> {
+    fn cookies_pour(&self, ligne: &Ligne) -> Result<Option<(secours::CopieEssai, Essai)>, (String, Suite)> {
         if ligne.essai != 3 {
             return Ok(None);
         }
@@ -563,12 +574,12 @@ impl Moteur {
         if !self.secours_disponible() {
             return Err(attendre_connexion());
         }
-        let jeton = self
+        let (jeton, connecte_le) = self
             .service
-            .modifier(|m| m.reserver_essai_secours(maintenant(), ESSAIS_SECOURS_PAR_HEURE))
+            .modifier(|m| m.reserver_essai_secours(maintenant(), ESSAIS_SECOURS_PAR_HEURE).map(|j| (j, m.secours_connecte_le)))
             .map_err(|libre_a| (format!("Attend un essai libre avec le compte de secours ({ESSAIS_SECOURS_PAR_HEURE} par heure)"), Suite::PlusTard(libre_a)))?;
         match secours::copie_pour_essai(&travail::prefixe(ligne)) {
-            Some(c) => Ok(Some((c, jeton))),
+            Some(c) => Ok(Some((c, Essai { jeton, connecte_le }))),
             None => {
                 self.service.modifier(|m| m.rendre_essai_secours(jeton));
                 Err(attendre_connexion())
@@ -576,27 +587,36 @@ impl Moteur {
         }
     }
 
-    /// Cookies refusés par YouTube (expirés) : effacés, et l'essai réservé est rendu (rien n'a été servi avec ce compte).
-    fn cookies_refuses(&self, erreurs: &str, jeton: Option<u64>) {
-        if recette::cookies_expires(erreurs) {
+    /// Cookies refusés par YouTube (expirés) : l'essai réservé est rendu (rien n'a été servi avec ce compte), et les
+    /// cookies sont effacés — sauf si David a reconnecté le compte pendant l'essai (revue du 29/12 : une tâche partie
+    /// avec les anciens cookies n'efface jamais les nouveaux).
+    fn cookies_refuses(&self, erreurs: &str, essai: Option<Essai>) {
+        if !recette::cookies_expires(erreurs) {
+            return;
+        }
+        let effacer = self.service.modifier(|m| {
+            if let Some(e) = essai {
+                m.rendre_essai_secours(e.jeton);
+            }
+            let toujours_les_memes = essai.is_none_or(|e| m.secours_connecte_le == e.connecte_le);
+            if toujours_les_memes {
+                m.secours_connecte_le = None;
+            }
+            toujours_les_memes
+        });
+        if effacer {
             journal::ecrire("moteur", "cookies du compte de secours refusés par YouTube : effacés, à reconnecter");
             let _ = secours::effacer();
-            self.service.modifier(|m| {
-                m.secours_connecte_le = None;
-                if let Some(j) = jeton {
-                    m.rendre_essai_secours(j);
-                }
-            });
         }
     }
 
     /// Un échec de yt-dlp : disque plein → attente du projet ; sinon classement et essai suivant éventuel.
-    fn echec_ytdlp(&self, ctx: &Contexte, erreurs: &str, dossier_travail: &Path, jeton: Option<u64>) {
+    fn echec_ytdlp(&self, ctx: &Contexte, erreurs: &str, dossier_travail: &Path, essai: Option<Essai>) {
         if recette::disque_plein(erreurs) {
             let besoin = ctx.ligne.infos.as_ref().and_then(|i| i.taille).map_or(1 << 30, |t| t + t / 5);
             return self.injoignable(&ctx.projet, "Disque plein : libère de la place, la file reprendra seule.", besoin);
         }
-        self.cookies_refuses(erreurs, jeton);
+        self.cookies_refuses(erreurs, essai);
         let (m, s) = recette::classer_echec_ytdlp(erreurs, ctx.ligne.essai, self.secours_disponible());
         if matches!(s, Suite::EssaiSuivant(_)) {
             // Les restes d'un essai ne correspondent plus au suivant (format de repli, ou essai avec cookies).
@@ -618,7 +638,7 @@ impl Moteur {
         let Some(ytdlp) = outils.ytdlp.clone() else {
             return self.echec(&ctx, "yt-dlp est absent : réinstalle YouTube Downloader.", Suite::Definitive);
         };
-        let (cookies, jeton) = match self.cookies_pour(ligne) {
+        let (cookies, essai) = match self.cookies_pour(ligne) {
             Ok(Some((c, j))) => (Some(c), Some(j)),
             Ok(None) => (None, None),
             Err((m, suite)) => return self.echec(&ctx, &m, suite),
@@ -640,7 +660,7 @@ impl Moteur {
             return;
         }
         if code != 0 {
-            return self.echec_ytdlp(&ctx, &erreurs, &dossier_travail, jeton);
+            return self.echec_ytdlp(&ctx, &erreurs, &dossier_travail, essai);
         }
         let infos = match recette::lire_infos(&sortie) {
             Ok(i) => i,
@@ -675,7 +695,7 @@ impl Moteur {
             return;
         }
         if code != 0 {
-            return self.echec_ytdlp(&ctx, &erreurs, &dossier_travail, jeton);
+            return self.echec_ytdlp(&ctx, &erreurs, &dossier_travail, essai);
         }
         // La source est le fichier que yt-dlp a nommé, dans le dossier de travail, et rien d'autre.
         let prefixe_source = format!("{}.source.", travail::prefixe(ligne));

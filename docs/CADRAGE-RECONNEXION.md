@@ -17,8 +17,11 @@ aller dans l'extension › Réglages › Connecter › « J'ai fini ». Trop lon
 2. **Option A (David)** : YTD ouvre lui-même une fenêtre privée de Brave (`brave.exe --incognito`, chemin lu dans
    « App Paths ») sur la page Google, qui revient sur `https://www.youtube.com/?ytd_secours=1`. L'extension envoie les
    cookies à ce retour et ferme la fenêtre. Marche même Brave fermé ; aucun nouveau message de YTD vers l'extension.
-   Garde-fous de l'extension : fenêtre retenue à sa création seulement si c'est l'unique fenêtre privée et sans session
-   YouTube déjà présente ; envoi dans les 15 min ; les contrôles existants d'`envoyerCookiesSecours` s'appliquent.
+   **Code à usage unique** (relecture du 29/12) : chaque clic tire 128 bits (`BCryptGenRandom`), gardés en mémoire
+   seulement (jamais sur le disque) pendant 15 min ; l'adresse revient sur `?ytd_secours=<code>` et l'extension
+   renvoie le code avec les cookies. Le logiciel refuse un envoi automatique sans le bon code, expiré ou déjà servi :
+   une fenêtre privée ouverte par David (compte principal compris) ne peut rien déclencher. L'extension exige aussi
+   que la fenêtre soit la seule fenêtre privée. Le parcours manuel du popup (« J'ai fini ») est inchangé.
 3. **Nouvel état « attend la connexion »** (`attend_connexion`) au lieu d'« erreur » : la vidéo garde l'essai 3 et
    repart seule à la réception des cookies (même écriture que la connexion).
 4. **Plafond : 10 essais par heure** (David). Atteint : la vidéo reste « en attente » avec l'heure du prochain essai
