@@ -71,13 +71,20 @@ pub fn nom_de_repli(id: &VideoId) -> String {
 
 /// Le nom de base (sans extension) du fichier rangé, pour que `dossier\<nom> (99).<ext>` tienne dans [`CHEMIN_MAX`].
 pub fn nom_de_base(titre: &str, id: &VideoId, dossier: &Path, extension: &str) -> String {
-    let fixe = dossier.as_os_str().to_string_lossy().chars().count() + 1 + 1 + extension.chars().count();
+    nom_de_base_passage(titre, id, dossier, extension, None)
+}
+
+/// Pareil, avec le suffixe d'un passage (`[12m34-12m39]`) : réservé dans le budget et ajouté **après** la coupe du titre,
+/// pour ne jamais être tronqué (cadrage passage, règle 8).
+pub fn nom_de_base_passage(titre: &str, id: &VideoId, dossier: &Path, extension: &str, suffixe: Option<&str>) -> String {
+    let ajout = suffixe.map_or(0, |s| s.chars().count() + 1);
+    let fixe = dossier.as_os_str().to_string_lossy().chars().count() + 1 + 1 + extension.chars().count() + ajout;
     let budget = CHEMIN_MAX.saturating_sub(fixe + RESERVE_DOUBLON).max(12);
     let nom = nettoyer(titre, budget);
-    if nom.is_empty() {
-        nom_de_repli(id).chars().take(budget.max(19)).collect()
-    } else {
-        nom
+    let nom = if nom.is_empty() { nom_de_repli(id).chars().take(budget.max(19)).collect() } else { nom };
+    match suffixe {
+        Some(s) => format!("{nom} {s}"),
+        None => nom,
     }
 }
 
@@ -155,6 +162,7 @@ mod tests {
         assert_eq!(nom_de_base("", &id(), d, "mp4"), "youtube_ZFtY0ZWHlec");
         assert_eq!(nom_de_base("|||???", &id(), d, "mp4"), "youtube_ZFtY0ZWHlec");
         assert_eq!(nom_de_base("CON", &id(), d, "mp4"), "youtube_ZFtY0ZWHlec");
+        assert_eq!(nom_de_base_passage("CON", &id(), d, "mp4", Some("[1m00-1m05]")), "youtube_ZFtY0ZWHlec [1m00-1m05]");
     }
 
     #[test]
@@ -198,5 +206,15 @@ mod tests {
             dossier_propose(Path::new(r"D:\Montages"), "Vidéo 19"),
             PathBuf::from(r"D:\Montages\Vidéo 19")
         );
+    }
+
+    #[test]
+    fn le_suffixe_du_passage_n_est_jamais_tronque() {
+        let d = Path::new(r"D:\Montages\Vidéo 18");
+        let base = nom_de_base_passage(&"Titre très long ".repeat(30), &id(), d, "mp4", Some("[1h02m34-1h02m39]"));
+        assert!(base.ends_with(" [1h02m34-1h02m39]"));
+        let chemin = d.join(format!("{base} (99).mp4"));
+        assert!(chemin.as_os_str().to_string_lossy().chars().count() <= CHEMIN_MAX);
+        assert_eq!(nom_de_base_passage("Un titre", &id(), d, "mp4", Some("[12m34-fin]")), "Un titre [12m34-fin]");
     }
 }

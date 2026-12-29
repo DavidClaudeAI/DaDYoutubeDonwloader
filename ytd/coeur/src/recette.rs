@@ -72,6 +72,7 @@ pub fn args_telechargement(
     cookies: Option<&Path>,
     ffmpeg_dossier: Option<&Path>,
     node: Option<&Path>,
+    section: Option<&str>,
 ) -> Vec<String> {
     let selecteur = if essai == 2 { selecteur_repli() } else { selecteur_prefere() };
     let mut a = communs(if essai == 3 { cookies } else { None }, ffmpeg_dossier, node);
@@ -81,7 +82,9 @@ pub fn args_telechargement(
         "-f".into(),
         selecteur,
         "--merge-output-format".into(),
-        "mkv".into(),
+        // Un passage en .mp4 : sa liste de montage garde « temps 0 = début demandé » ; le .mkv, lui, fait partir l'image
+        // de l'image clé précédente (essai réel du 29/12 : 1,4 s d'écart).
+        if section.is_some() { "mp4" } else { "mkv" }.into(),
         "--fixup".into(),
         "detect_or_warn".into(),
         "--newline".into(),
@@ -90,10 +93,41 @@ pub fn args_telechargement(
         "after_move:filepath".into(),
         "-o".into(),
         texte(modele_sortie),
-        "--".into(),
-        url.into(),
     ]);
+    // Un passage (cadrage passage) : yt-dlp le fait récupérer par ffmpeg, qui écrit son avancement sur la sortie
+    // (`out_time_us=…`, essai réel du 29/12). `section` vient de `Passage::section` : uniquement des nombres.
+    if let Some(s) = section {
+        a.extend([
+            "--download-sections".into(),
+            s.into(),
+            "--downloader-args".into(),
+            "ffmpeg:-progress pipe:1 -nostats".into(),
+        ]);
+    }
+    a.extend(["--".into(), url.into()]);
     a
+}
+
+/// Où couper la source à la préparation, pour un passage (cadrage passage, règles 1 à 3).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Coupe {
+    /// Position du début du passage dans la source (secondes).
+    pub depuis: f64,
+    /// Durée du passage (secondes) : c'est aussi la durée attendue du fichier final.
+    pub duree: f64,
+}
+
+/// La coupe d'un passage. La source a été récupérée par morceau (`Passage::par_morceau`) : son temps 0 est le début
+/// de la section (début − marge, borné à 0 — essai réel du 29/12). Garde-fou : si sa durée ne correspond pas à la
+/// section (yt-dlp retombé sur la vidéo entière), elle est coupée en temps absolu. Recalculée à chaque préparation.
+pub fn coupe(passage: &crate::Passage, duree_video: f64, duree_source: Option<f64>) -> Result<Coupe, String> {
+    let b = passage.bornes(duree_video)?;
+    let debut_section = (b.debut - f64::from(crate::passage::MARGE)).max(0.0);
+    let fin_section = (b.fin + f64::from(crate::passage::MARGE)).min(duree_video);
+    let est_la_section = passage.par_morceau(duree_video)
+        && duree_source.is_some_and(|d| (d - (fin_section - debut_section)).abs() <= 1.5);
+    let depuis = if est_la_section { b.debut - debut_section } else { b.debut };
+    Ok(Coupe { depuis, duree: b.duree() })
 }
 
 /// Ce que yt-dlp a répondu à l'étape « informations », ou un refus clair (direct, privée, membres…).
@@ -129,6 +163,8 @@ pub fn classer_echec_ytdlp(sortie_erreur: &str, essai: u8, secours_disponible: b
     let format = e.contains("nsig extraction failed")
         || e.contains("SABR")
         || e.contains("HTTP Error 403")
+        || e.contains("Server returned 403")
+        || e.contains("403 Forbidden")
         || e.contains("Requested format is not available");
     let robot = e.contains("Sign in to confirm") || e.contains("not a bot");
     let age = e.contains("confirm your age") || e.contains("age-restricted") || e.contains("Sign in to confirm your age");
@@ -192,9 +228,18 @@ pub fn plan_image(codec: &str, pix_fmt: &str) -> PlanImage {
 }
 
 /// Arguments de ffmpeg pour produire le `.mp4` final. `son` : codec du son, s'il y en a un.
-pub fn args_ffmpeg(source: &Path, sortie: &Path, plan: PlanImage, son: Option<&str>) -> Vec<String> {
-    let mut a: Vec<String> = ["-y", "-hide_banner", "-v", "error", "-i"].map(String::from).to_vec();
+/// `coupe` : un passage, toujours réencodé (seule une conversion coupe à l'image près ; règle 2), `-ss` avant `-i`.
+pub fn args_ffmpeg(source: &Path, sortie: &Path, plan: PlanImage, son: Option<&str>, coupe: Option<Coupe>) -> Vec<String> {
+    let mut a: Vec<String> = ["-y", "-hide_banner", "-v", "error"].map(String::from).to_vec();
+    let plan = if coupe.is_some() { PlanImage { copie: false, ..plan } } else { plan };
+    if let Some(c) = coupe {
+        a.extend(["-ss".into(), format!("{:.3}", c.depuis)]);
+    }
+    a.push("-i".into());
     a.push(texte(source));
+    if let Some(c) = coupe {
+        a.extend(["-t".into(), format!("{:.3}", c.duree)]);
+    }
     a.extend(["-map".into(), "0:v:0".into()]);
     if son.is_some() {
         a.extend(["-map".into(), "0:a:0".into()]);
@@ -245,10 +290,11 @@ pub fn progression_ffmpeg(ligne: &str, duree: Option<f64>) -> Option<f32> {
     Some(((us / 1e6) / d).clamp(0.0, 1.0) as f32)
 }
 
-/// La vérification (cadrage §6.3, constat 39) : la durée relue doit correspondre à celle annoncée, à 2 s près.
-pub fn duree_conforme(attendue: Option<f64>, relue: f64) -> bool {
+/// La vérification (cadrage §6.3, constat 39) : la durée relue doit correspondre à celle annoncée, à `tolerance` près
+/// (2 s pour une vidéo entière, 0,5 s pour un passage).
+pub fn duree_conforme(attendue: Option<f64>, relue: f64, tolerance: f64) -> bool {
     match attendue {
-        Some(a) if a > 0.0 => (a - relue).abs() <= 2.0,
+        Some(a) if a > 0.0 => (a - relue).abs() <= tolerance,
         _ => relue > 0.0,
     }
 }
@@ -263,7 +309,7 @@ mod tests {
     /// G11 : la recette de référence, argument par argument. Toute dérive casse ce test.
     #[test]
     fn g11_recette_du_telechargement_figee() {
-        let a = args_telechargement(URL, 1, Path::new(r"D:\P\.ytd-en-cours\id-1.source.%(ext)s"), None, Some(Path::new(r"C:\ff\bin")), None);
+        let a = args_telechargement(URL, 1, Path::new(r"D:\P\.ytd-en-cours\id-1.source.%(ext)s"), None, Some(Path::new(r"C:\ff\bin")), None, None);
         assert_eq!(
             a,
             [
@@ -279,7 +325,7 @@ mod tests {
     #[test]
     fn g11_ecart_nomme_pas_de_user_agent_ni_de_verbeux() {
         for essai in 1..=3 {
-            let a = args_telechargement(URL, essai, Path::new("o"), Some(Path::new("c.txt")), None, None);
+            let a = args_telechargement(URL, essai, Path::new("o"), Some(Path::new("c.txt")), None, None, None);
             assert!(!a.iter().any(|x| x == "--user-agent" || x == "-v" || x == "--verbose"));
         }
         assert!(!args_infos(URL, None, None).iter().any(|x| x == "--user-agent"));
@@ -288,9 +334,9 @@ mod tests {
     #[test]
     fn g11_ecart_nomme_cookies_a_l_essai_3_seulement() {
         let c = PathBuf::from(r"D:\P\.ytd-en-cours\cookies-id-1.txt");
-        assert!(!args_telechargement(URL, 1, Path::new("o"), Some(&c), None, None).iter().any(|x| x == "--cookies"));
-        assert!(!args_telechargement(URL, 2, Path::new("o"), Some(&c), None, None).iter().any(|x| x == "--cookies"));
-        let a3 = args_telechargement(URL, 3, Path::new("o"), Some(&c), None, None);
+        assert!(!args_telechargement(URL, 1, Path::new("o"), Some(&c), None, None, None).iter().any(|x| x == "--cookies"));
+        assert!(!args_telechargement(URL, 2, Path::new("o"), Some(&c), None, None, None).iter().any(|x| x == "--cookies"));
+        let a3 = args_telechargement(URL, 3, Path::new("o"), Some(&c), None, None, None);
         let i = a3.iter().position(|x| x == "--cookies").expect("cookies à l'essai 3");
         assert_eq!(a3[i + 1], c.to_string_lossy());
     }
@@ -303,7 +349,7 @@ mod tests {
 
     #[test]
     fn g11_essai_2_prend_le_repli() {
-        let a = args_telechargement(URL, 2, Path::new("o"), None, None, None);
+        let a = args_telechargement(URL, 2, Path::new("o"), None, None, None, None);
         let i = a.iter().position(|x| x == "-f").expect("-f");
         assert_eq!(a[i + 1], "b[height<=2160]/b");
     }
@@ -311,7 +357,7 @@ mod tests {
     #[test]
     fn g2_l_adresse_est_toujours_apres_le_separateur() {
         let url = crate::VideoId::nouveau("-abcdefghij").expect("id").url();
-        for a in [args_infos(&url, None, None), args_telechargement(&url, 1, Path::new("o"), None, None, None)] {
+        for a in [args_infos(&url, None, None), args_telechargement(&url, 1, Path::new("o"), None, None, None, None)] {
             let n = a.len();
             assert_eq!((a[n - 2].as_str(), a[n - 1].as_str()), ("--", url.as_str()));
         }
@@ -381,7 +427,7 @@ mod tests {
 
     #[test]
     fn g11_recette_ffmpeg_figee() {
-        let a = args_ffmpeg(Path::new("s.mkv"), Path::new("o.mp4"), plan_image("vp9", "yuv420p"), Some("opus"));
+        let a = args_ffmpeg(Path::new("s.mkv"), Path::new("o.mp4"), plan_image("vp9", "yuv420p"), Some("opus"), None);
         assert_eq!(
             a,
             [
@@ -391,9 +437,9 @@ mod tests {
                 "-progress", "pipe:1", "-nostats", "o.mp4",
             ]
         );
-        let b = args_ffmpeg(Path::new("s.mkv"), Path::new("o.mp4"), plan_image("av1", "yuv420p"), Some("aac"));
+        let b = args_ffmpeg(Path::new("s.mkv"), Path::new("o.mp4"), plan_image("av1", "yuv420p"), Some("aac"), None);
         assert!(b.windows(2).any(|w| w == ["-c:v", "copy"]) && b.windows(2).any(|w| w == ["-c:a", "copy"]));
-        let c = args_ffmpeg(Path::new("s.mkv"), Path::new("o.mp4"), plan_image("h264", "yuv420p"), None);
+        let c = args_ffmpeg(Path::new("s.mkv"), Path::new("o.mp4"), plan_image("h264", "yuv420p"), None, None);
         assert!(!c.iter().any(|x| x == "0:a:0" || x == "-c:a"));
     }
 
@@ -407,7 +453,7 @@ mod tests {
     #[test]
     fn g11_ecart_nomme_configuration_ignoree() {
         assert_eq!(args_infos(URL, None, None)[0], "--ignore-config");
-        assert_eq!(args_telechargement(URL, 3, Path::new("o"), None, None, None)[0], "--ignore-config");
+        assert_eq!(args_telechargement(URL, 3, Path::new("o"), None, None, None, None)[0], "--ignore-config");
     }
 
     #[test]
@@ -419,10 +465,57 @@ mod tests {
 
     #[test]
     fn verification_de_la_duree() {
-        assert!(duree_conforme(Some(313.78), 313.0));
-        assert!(!duree_conforme(Some(313.78), 200.0));
-        assert!(duree_conforme(None, 12.0));
-        assert!(!duree_conforme(None, 0.0));
+        assert!(duree_conforme(Some(313.78), 313.0, 2.0));
+        assert!(!duree_conforme(Some(313.78), 200.0, 2.0));
+        assert!(duree_conforme(None, 12.0, 2.0));
+        assert!(!duree_conforme(None, 0.0, 2.0));
         assert_eq!(progression_ffmpeg("out_time_us=156890000", Some(313.78)), Some(0.5));
+    }
+
+    #[test]
+    fn un_passage_ajoute_la_section_et_l_avancement_de_ffmpeg() {
+        let a = args_telechargement(URL, 1, Path::new("o"), None, None, None, Some("*752-761"));
+        let n = a.len();
+        assert_eq!(
+            a[n - 6..],
+            ["--download-sections", "*752-761", "--downloader-args", "ffmpeg:-progress pipe:1 -nostats", "--", URL]
+        );
+        assert!(a.windows(2).any(|w| w == ["--merge-output-format", "mp4"]), "passage en .mp4");
+        // Aux trois essais.
+        for essai in 1..=3 {
+            assert!(args_telechargement(URL, essai, Path::new("o"), None, None, None, Some("*0-7")).iter().any(|x| x == "*0-7"));
+        }
+    }
+
+    #[test]
+    fn coupe_dans_la_section_ou_en_temps_absolu() {
+        let p = crate::Passage::nouveau(Some(754), Some(759)).expect("ok").expect("passage");
+        // Section *752-761 (9 s) : le début est à 2 s dans la source.
+        assert_eq!(coupe(&p, 5467.0, Some(9.0)), Ok(Coupe { depuis: 2.0, duree: 5.0 }));
+        // yt-dlp a rendu la vidéo entière : temps absolu.
+        assert_eq!(coupe(&p, 5467.0, Some(5467.0)), Ok(Coupe { depuis: 754.0, duree: 5.0 }));
+        // Début à 1 s : marge bornée à 0.
+        let p1 = crate::Passage::nouveau(Some(1), Some(5)).expect("ok").expect("passage");
+        assert_eq!(coupe(&p1, 5467.0, Some(7.0)), Ok(Coupe { depuis: 1.0, duree: 4.0 }));
+        // Long passage : téléchargé en entier, coupé en temps absolu.
+        let long = crate::Passage::nouveau(Some(60), None).expect("ok").expect("passage");
+        assert_eq!(coupe(&long, 600.0, Some(600.0)), Ok(Coupe { depuis: 60.0, duree: 540.0 }));
+        assert!(coupe(&p, 700.0, None).is_err());
+    }
+
+    #[test]
+    fn un_passage_est_toujours_reencode_et_coupe_avant_la_lecture() {
+        let c = Coupe { depuis: 2.0, duree: 5.0 };
+        let a = args_ffmpeg(Path::new("s.mkv"), Path::new("o.mp4"), plan_image("h264", "yuv420p"), Some("aac"), Some(c));
+        let i = a.iter().position(|x| x == "-i").expect("-i");
+        assert_eq!(a[i - 2..i], ["-ss", "2.000"]);
+        assert_eq!(a[i + 2..i + 4], ["-t", "5.000"]);
+        assert!(a.iter().any(|x| x == "hevc_nvenc"), "réencodé même si l'image pourrait être copiée");
+    }
+
+    #[test]
+    fn refus_de_ffmpeg_pendant_la_recuperation_d_un_passage() {
+        let (_, suite) = classer_echec_ytdlp("[https @ 0x1] HTTP error 403 Forbidden\nServer returned 403 Forbidden (access denied)", 1, false);
+        assert_eq!(suite, Suite::EssaiSuivant(2));
     }
 }

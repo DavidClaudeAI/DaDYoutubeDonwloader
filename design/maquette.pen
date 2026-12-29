@@ -10513,6 +10513,800 @@
               ]
             }
           ]
+        },
+        {
+          "type": "frame",
+          "id": "huP2H",
+          "x": 0,
+          "y": 4760,
+          "name": "7 · Passage de la vidéo (marques Début / Fin)",
+          "width": 1280,
+          "fill": "#0f0f0f",
+          "layout": "vertical",
+          "gap": 28,
+          "padding": 32,
+          "children": [
+            {
+              "type": "text",
+              "id": "ZFfrq",
+              "name": "Titre planche",
+              "fill": "#f1f1f1",
+              "fontFamily": "Roboto",
+              "fontSize": 18,
+              "fontWeight": "500",
+              "content": "7 · Page d'une vidéo YouTube — marques « Début » / « Fin » à côté de « ＋ Ajouter »"
+            },
+            {
+              "type": "frame",
+              "id": "f5ZwqB",
+              "name": "Corps",
+              "width": "fill_container",
+              "gap": 32,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "y1WYdU",
+                  "name": "Colonne vidéo",
+                  "width": 760,
+                  "layout": "vertical",
+                  "gap": 12,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "bZ4YE",
+                      "name": "Lecteur",
+                      "width": 760,
+                      "height": 428,
+                      "fill": "#1b1b1b",
+                      "cornerRadius": 12,
+                      "layout": "vertical",
+                      "gap": 8,
+                      "padding": [
+                        0,
+                        14,
+                        12,
+                        14
+                      ],
+                      "justifyContent": "end",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "Lz5Aq",
+                          "name": "Barre de lecture",
+                          "width": "fill_container",
+                          "height": 4,
+                          "fill": "#ffffff40",
+                          "cornerRadius": 2,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "mBGHT",
+                              "name": "Lu",
+                              "width": 410,
+                              "height": 4,
+                              "fill": "#ff0000",
+                              "cornerRadius": 2
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "MIyFg",
+                          "name": "Temps",
+                          "fill": "#ffffff",
+                          "fontFamily": "Roboto",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "content": "12:39 / 1:31:07"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "PI39m",
+                      "name": "Titre vidéo",
+                      "fill": "#f1f1f1",
+                      "fontFamily": "Roboto",
+                      "fontSize": 20,
+                      "fontWeight": "bold",
+                      "content": "Face To Face | Carl Gustav Jung (1959) HQ"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "jC4NG",
+                      "name": "État Rien de marqué → toute la vidéo",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 8,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "IjwFD",
+                          "name": "Légende",
+                          "fill": "#aaaaaa",
+                          "fontFamily": "Roboto",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "content": "Rien de marqué → toute la vidéo"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "vvYmF",
+                          "name": "Rangée boutons",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "ellipse",
+                              "id": "XTCm1",
+                              "name": "Avatar",
+                              "width": 36,
+                              "height": 36,
+                              "fill": "#3a3a3a"
+                            },
+                            {
+                              "type": "text",
+                              "id": "vh482",
+                              "name": "Chaîne",
+                              "fill": "#f1f1f1",
+                              "fontFamily": "Roboto",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "KidMillions"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "PeY2j",
+                              "name": "Espace",
+                              "width": 16,
+                              "height": 1
+                            },
+                            {
+                              "type": "frame",
+                              "id": "gU9aa",
+                              "name": "Bouton Ajouter",
+                              "height": 36,
+                              "fill": "#e5484d",
+                              "cornerRadius": 18,
+                              "padding": [
+                                0,
+                                14
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "Q78dk",
+                                  "name": "Libellé Bouton Ajouter",
+                                  "fill": "#ffffff",
+                                  "fontFamily": "Roboto",
+                                  "fontSize": 14,
+                                  "fontWeight": "500",
+                                  "content": "＋ Ajouter"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "c0TFz",
+                              "name": "Bouton Début",
+                              "height": 36,
+                              "fill": "#272727",
+                              "cornerRadius": 18,
+                              "padding": [
+                                0,
+                                14
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "noQIr",
+                                  "name": "Libellé Bouton Début",
+                                  "fill": "#f1f1f1",
+                                  "fontFamily": "Roboto",
+                                  "fontSize": 14,
+                                  "fontWeight": "500",
+                                  "content": "⇤ Début"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "UUd3S",
+                              "name": "Bouton Fin",
+                              "height": 36,
+                              "fill": "#272727",
+                              "cornerRadius": 18,
+                              "padding": [
+                                0,
+                                14
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "S0U1n",
+                                  "name": "Libellé Bouton Fin",
+                                  "fill": "#f1f1f1",
+                                  "fontFamily": "Roboto",
+                                  "fontSize": 14,
+                                  "fontWeight": "500",
+                                  "content": "Fin ⇥"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dZ8U5",
+                      "name": "État Début seul → de 12:34 jusqu'à la fin",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 8,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "MBFSP",
+                          "name": "Légende",
+                          "fill": "#aaaaaa",
+                          "fontFamily": "Roboto",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "content": "Début seul → de 12:34 jusqu'à la fin"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "TvzwA",
+                          "name": "Rangée boutons",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "ellipse",
+                              "id": "TfiW9",
+                              "name": "Avatar",
+                              "width": 36,
+                              "height": 36,
+                              "fill": "#3a3a3a"
+                            },
+                            {
+                              "type": "text",
+                              "id": "z7VkaG",
+                              "name": "Chaîne",
+                              "fill": "#f1f1f1",
+                              "fontFamily": "Roboto",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "KidMillions"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "q9Y4Oo",
+                              "name": "Espace",
+                              "width": 16,
+                              "height": 1
+                            },
+                            {
+                              "type": "frame",
+                              "id": "kh8Co",
+                              "name": "Bouton Ajouter",
+                              "height": 36,
+                              "fill": "#e5484d",
+                              "cornerRadius": 18,
+                              "padding": [
+                                0,
+                                14
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "ALInN",
+                                  "name": "Libellé Bouton Ajouter",
+                                  "fill": "#ffffff",
+                                  "fontFamily": "Roboto",
+                                  "fontSize": 14,
+                                  "fontWeight": "500",
+                                  "content": "＋ Ajouter"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "h8Q1Xl",
+                              "name": "Bouton Début",
+                              "height": 36,
+                              "fill": "#2f8f83",
+                              "cornerRadius": 18,
+                              "padding": [
+                                0,
+                                14
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "x5cfq",
+                                  "name": "Libellé Bouton Début",
+                                  "fill": "#ffffff",
+                                  "fontFamily": "Roboto",
+                                  "fontSize": 14,
+                                  "fontWeight": "500",
+                                  "content": "⇤ Début 12:34"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "g9Dj8",
+                              "name": "Bouton Fin",
+                              "height": 36,
+                              "fill": "#272727",
+                              "cornerRadius": 18,
+                              "padding": [
+                                0,
+                                14
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "vkq1b",
+                                  "name": "Libellé Bouton Fin",
+                                  "fill": "#f1f1f1",
+                                  "fontFamily": "Roboto",
+                                  "fontSize": 14,
+                                  "fontWeight": "500",
+                                  "content": "Fin ⇥"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "GjbMN",
+                              "name": "Effacer",
+                              "width": 28,
+                              "height": 28,
+                              "fill": "#272727",
+                              "cornerRadius": 14,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "CxIEY",
+                                  "name": "Croix",
+                                  "fill": "#aaaaaa",
+                                  "fontFamily": "Roboto",
+                                  "fontSize": 16,
+                                  "fontWeight": "normal",
+                                  "content": "×"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "UJa83",
+                      "name": "État Les deux → seulement 12:34 → 12:39",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 8,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "lBd0z",
+                          "name": "Légende",
+                          "fill": "#aaaaaa",
+                          "fontFamily": "Roboto",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "content": "Les deux → seulement 12:34 → 12:39"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "o5kL0t",
+                          "name": "Rangée boutons",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "ellipse",
+                              "id": "wHa9L",
+                              "name": "Avatar",
+                              "width": 36,
+                              "height": 36,
+                              "fill": "#3a3a3a"
+                            },
+                            {
+                              "type": "text",
+                              "id": "s0plOc",
+                              "name": "Chaîne",
+                              "fill": "#f1f1f1",
+                              "fontFamily": "Roboto",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "KidMillions"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "F2TZF",
+                              "name": "Espace",
+                              "width": 16,
+                              "height": 1
+                            },
+                            {
+                              "type": "frame",
+                              "id": "ZZDyN",
+                              "name": "Bouton Ajouter",
+                              "height": 36,
+                              "fill": "#e5484d",
+                              "cornerRadius": 18,
+                              "padding": [
+                                0,
+                                14
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "t7JlV",
+                                  "name": "Libellé Bouton Ajouter",
+                                  "fill": "#ffffff",
+                                  "fontFamily": "Roboto",
+                                  "fontSize": 14,
+                                  "fontWeight": "500",
+                                  "content": "＋ Ajouter"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "bpHhS",
+                              "name": "Bouton Début",
+                              "height": 36,
+                              "fill": "#2f8f83",
+                              "cornerRadius": 18,
+                              "padding": [
+                                0,
+                                14
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "e8NlZZ",
+                                  "name": "Libellé Bouton Début",
+                                  "fill": "#ffffff",
+                                  "fontFamily": "Roboto",
+                                  "fontSize": 14,
+                                  "fontWeight": "500",
+                                  "content": "⇤ Début 12:34"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "J4e4HQ",
+                              "name": "Bouton Fin",
+                              "height": 36,
+                              "fill": "#2f8f83",
+                              "cornerRadius": 18,
+                              "padding": [
+                                0,
+                                14
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "R8V8E",
+                                  "name": "Libellé Bouton Fin",
+                                  "fill": "#ffffff",
+                                  "fontFamily": "Roboto",
+                                  "fontSize": 14,
+                                  "fontWeight": "500",
+                                  "content": "Fin 12:39 ⇥"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "a754Bv",
+                              "name": "Effacer",
+                              "width": 28,
+                              "height": 28,
+                              "fill": "#272727",
+                              "cornerRadius": 14,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "CuQiQ",
+                                  "name": "Croix",
+                                  "fill": "#aaaaaa",
+                                  "fontFamily": "Roboto",
+                                  "fontSize": 16,
+                                  "fontWeight": "normal",
+                                  "content": "×"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "vyjnS",
+                  "name": "Colonne YTD",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 12,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "uvDO7",
+                      "name": "Sous-titre",
+                      "fill": "#f1f1f1",
+                      "fontFamily": "Roboto",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "content": "Dans la liste de YTD"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "yvgEA",
+                      "name": "Ligne YTD",
+                      "width": "fill_container",
+                      "fill": "#1e2126",
+                      "cornerRadius": 8,
+                      "layout": "vertical",
+                      "gap": 4,
+                      "padding": 12,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "hN9c4",
+                          "name": "Haut ligne",
+                          "width": "fill_container",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "w67FS",
+                              "name": "Titre ligne",
+                              "fill": "#eceef1",
+                              "fontFamily": "Roboto",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "content": "Face To Face | Carl Gustav Jung"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "y5TQ8",
+                              "name": "Pastille passage",
+                              "fill": "#2f8f8333",
+                              "cornerRadius": 10,
+                              "padding": [
+                                2,
+                                8
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "f4Hjlv",
+                                  "name": "Passage",
+                                  "fill": "#5fd3c4",
+                                  "fontFamily": "Roboto",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "content": "12:34 → 12:39"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "D1AX0",
+                          "name": "Détail ligne",
+                          "fill": "#8b9099",
+                          "fontFamily": "Roboto",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "content": "Téléchargement 64 % · 5 s à récupérer"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "R1X8Fc",
+                      "name": "Ligne YTD",
+                      "width": "fill_container",
+                      "fill": "#1e2126",
+                      "cornerRadius": 8,
+                      "layout": "vertical",
+                      "gap": 4,
+                      "padding": 12,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "GCRNk",
+                          "name": "Haut ligne",
+                          "width": "fill_container",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "fFbGM",
+                              "name": "Titre ligne",
+                              "fill": "#eceef1",
+                              "fontFamily": "Roboto",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "content": "Face To Face | Carl Gustav Jung"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "pDY5k",
+                              "name": "Pastille passage",
+                              "fill": "#2f8f8333",
+                              "cornerRadius": 10,
+                              "padding": [
+                                2,
+                                8
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "O84pm",
+                                  "name": "Passage",
+                                  "fill": "#5fd3c4",
+                                  "fontFamily": "Roboto",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "content": "12:34 → fin"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "BXCHH",
+                          "name": "Détail ligne",
+                          "fill": "#8b9099",
+                          "fontFamily": "Roboto",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "content": "En attente"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qGSlq",
+                      "name": "Ligne YTD",
+                      "width": "fill_container",
+                      "fill": "#1e2126",
+                      "cornerRadius": 8,
+                      "layout": "vertical",
+                      "gap": 4,
+                      "padding": 12,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "BoOIL",
+                          "name": "Haut ligne",
+                          "width": "fill_container",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "c6iXe",
+                              "name": "Titre ligne",
+                              "fill": "#eceef1",
+                              "fontFamily": "Roboto",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "content": "Face To Face | Carl Gustav Jung"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "pGuMX",
+                          "name": "Détail ligne",
+                          "fill": "#8b9099",
+                          "fontFamily": "Roboto",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "content": "Prête · vidéo entière"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "fE9pP",
+                      "name": "Nom fichier",
+                      "fill": "#aaaaaa",
+                      "fontFamily": "Roboto",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "content": "Fichier : Face To Face [12m34-12m39].mp4"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "Re63S",
+              "name": "Notes",
+              "width": "fill_container",
+              "fill": "#1e2126",
+              "cornerRadius": 8,
+              "layout": "vertical",
+              "gap": 6,
+              "padding": 16,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "v4TDqn",
+                  "name": "Note",
+                  "fill": "#eceef1",
+                  "fontFamily": "Roboto",
+                  "fontSize": 13,
+                  "fontWeight": "normal",
+                  "content": "• Un clic sur « Début » ou « Fin » retient la position de lecture et l'affiche ; recliquer la déplace. Un bouton marqué passe en vert."
+                },
+                {
+                  "type": "text",
+                  "id": "MmoSS",
+                  "name": "Note",
+                  "fill": "#eceef1",
+                  "fontFamily": "Roboto",
+                  "fontSize": 13,
+                  "fontWeight": "normal",
+                  "content": "• « × » efface les deux marques. Après « ＋ Ajouter », elles s'effacent seules ; changer de vidéo aussi."
+                },
+                {
+                  "type": "text",
+                  "id": "FPNLy",
+                  "name": "Note",
+                  "fill": "#eceef1",
+                  "fontFamily": "Roboto",
+                  "fontSize": 13,
+                  "fontWeight": "normal",
+                  "content": "• Fin avant le début : refusée avec un message. Direct en cours : Début et Fin grisés."
+                },
+                {
+                  "type": "text",
+                  "id": "VvikW",
+                  "name": "Note",
+                  "fill": "#eceef1",
+                  "fontFamily": "Roboto",
+                  "fontSize": 13,
+                  "fontWeight": "normal",
+                  "content": "• Même vidéo, autre passage = nouvelle ligne ; même passage = « déjà présente ». Page de recherche : pas de marques."
+                }
+              ]
+            }
+          ]
         }
       ]
     }

@@ -344,7 +344,12 @@ chrome.runtime.onMessage.addListener((req, expediteur, repondre) => {
         if (e.type !== "etat") return e;
         if (!e.actif) return { type: "erreur", code: "aucun_projet_actif" };
         const projetNom = (e.projets || []).find((p) => p.id === e.actif)?.nom ?? "";
-        const r = await demander("ajouter", { videoId: video, projetId: e.actif }, true);
+        // Marques d'un passage : seulement des secondes entières positives, sinon ignorées (le logiciel revalide).
+        const marque = (x) => (Number.isInteger(x) && x >= 0 && x <= 360000 ? x : undefined);
+        const passage = {};
+        if (marque(req.debut) !== undefined) passage.debut = req.debut;
+        if (marque(req.fin) !== undefined) passage.fin = req.fin;
+        const r = await demander("ajouter", { videoId: video, projetId: e.actif, ...passage }, true);
         return { ...r, projetNom };
       }
       case "creer_projet":

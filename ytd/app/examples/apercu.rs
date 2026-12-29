@@ -44,6 +44,7 @@ fn ligne(titre: &str, chaine: &str, duree: &str, taille: &str, etat: &str, detai
         peut_retirer: true,
         peut_tete: genre == "attente",
         peut_reconnecter: etat == "Connexion demandée",
+        passage: if duree == "0:05" { "12:34 → 12:39".into() } else { "".into() },
     }
 }
 
@@ -135,6 +136,7 @@ fn main() {
     f.set_onglet_erreurs("Erreurs 1".into());
     f.set_lignes(ModelRc::new(VecModel::from(vec![
         ligne("Le premier vol FPV de l'histoire — archive 1987", "INA Société", "12:48", "1,8 Go", "62 % · Téléchargement", "", 0.62, "telechargement"),
+        ligne("Face To Face | Carl Gustav Jung (1959) HQ", "KidMillions", "0:05", "1,7 Mo", "64 % · Téléchargement", "", 0.64, "telechargement"),
         ligne("Comment fonctionne un gyroscope MEMS ?", "Science Étonnante", "18:02", "—", "30 % · Conversion pour Resolve", "", 0.30, "conversion"),
         ligne("Drone Racing League — finale 2016", "DRL", "1:02:33", "—", "En attente", "Attend un essai libre · vers 14 h 30", 0.0, "pause"),
         ligne("Reportage : les pilotes de la Marne", "France 3 Grand Est", "9:41", "—", "Connexion demandée", "", 0.0, "erreur"),

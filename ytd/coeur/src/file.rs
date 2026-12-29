@@ -56,6 +56,19 @@ impl Memoire {
 
     /// Ajoute une vidéo à un projet. Déjà présente (hors annulée) et sans `forcer` → on le dit sans rien ajouter.
     pub fn ajouter(&mut self, video: VideoId, projet: &str, forcer: bool, maintenant: u64) -> Result<Ajout, Refus> {
+        self.ajouter_passage(video, None, projet, forcer, maintenant)
+    }
+
+    /// Ajoute une vidéo, ou seulement un passage (`passage`). La clé de doublon est vidéo + projet + passage : un autre
+    /// passage de la même vidéo est une nouvelle ligne (cadrage passage, règle 4).
+    pub fn ajouter_passage(
+        &mut self,
+        video: VideoId,
+        passage: Option<crate::Passage>,
+        projet: &str,
+        forcer: bool,
+        maintenant: u64,
+    ) -> Result<Ajout, Refus> {
         let p = self.projet(projet).ok_or(Refus::ProjetInconnu)?;
         if p.termine {
             return Err(Refus::ProjetTermine);
@@ -65,12 +78,15 @@ impl Memoire {
                 .lignes
                 .iter()
                 .rev()
-                .find(|l| l.video == video && l.projet == projet && l.etape != Etape::Annulee)
+                .find(|l| l.video == video && l.passage == passage && l.projet == projet && l.etape != Etape::Annulee)
         {
             return Ok(Ajout::DejaPresente { etape: l.etape, date: l.rangee_le.unwrap_or(l.ajoutee_le) });
         }
         // Une ligne annulée de la même vidéo est relancée plutôt que doublée.
-        let ancienne = self.lignes.iter().position(|l| l.video == video && l.projet == projet && l.etape == Etape::Annulee);
+        let ancienne = self
+            .lignes
+            .iter()
+            .position(|l| l.video == video && l.passage == passage && l.projet == projet && l.etape == Etape::Annulee);
         let ligne = match ancienne {
             Some(i) => {
                 let mut l = self.lignes.remove(i);
@@ -101,6 +117,7 @@ impl Memoire {
                     progression: 0.0,
                     execution: 0,
                     source: None,
+                    passage,
                 }
             }
         };
@@ -599,6 +616,24 @@ mod tests {
         m.echec(c, "carte graphique occupée", Suite::PlusTard(600)).expect("D3");
         assert!(m.demarrer_suivantes(599).is_empty());
         assert_eq!(m.demarrer_suivantes(600), vec![Action::Preparer(c)]);
+    }
+
+    #[test]
+    fn un_autre_passage_de_la_meme_video_est_une_nouvelle_ligne() {
+        let (mut m, p) = memoire();
+        let a = crate::Passage::nouveau(Some(754), Some(759)).expect("ok");
+        let b = crate::Passage::nouveau(Some(800), None).expect("ok");
+        let c1 = cle(m.ajouter_passage(vid(1), a, &p, false, 1).expect("a"));
+        assert!(matches!(m.ajouter_passage(vid(1), a, &p, false, 2), Ok(Ajout::DejaPresente { .. })), "même passage");
+        let c2 = cle(m.ajouter_passage(vid(1), b, &p, false, 3).expect("b"));
+        let c3 = cle(m.ajouter(vid(1), &p, false, 4).expect("entière"));
+        assert!(c1 != c2 && c2 != c3);
+        assert_eq!(m.lignes.iter().find(|l| l.cle == c1).and_then(|l| l.passage), a);
+        // Une ligne annulée n'est relancée que pour le même passage.
+        m.annuler(c1).expect("annulée");
+        let c4 = cle(m.ajouter_passage(vid(1), b, &p, true, 5).expect("b forcé"));
+        assert_ne!(c4, c1);
+        assert_eq!(cle(m.ajouter_passage(vid(1), a, &p, false, 6).expect("a relancé")), c1);
     }
 
     #[test]

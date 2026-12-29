@@ -133,8 +133,18 @@ fn ligne_ui(m: &Memoire, l: &Ligne, vignette: Image) -> LigneUi {
         vignette,
         titre: infos.map(|i| i.titre.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| l.video.url()).into(),
         chaine: infos.map(|i| i.chaine.clone()).unwrap_or_default().into(),
-        duree: duree(infos.and_then(|i| i.duree)).into(),
-        taille: taille(infos.and_then(|i| i.taille)).into(),
+        // Un passage : sa durée, et la taille proratisée tant que le fichier n'est pas rangé (règle 10).
+        duree: duree(infos.and_then(|i| match (l.passage, i.duree) {
+            (Some(p), Some(d)) => p.bornes(d).ok().map(|b| b.duree()),
+            _ => i.duree,
+        }))
+        .into(),
+        taille: taille(infos.and_then(|i| match (l.passage, i.duree, i.taille) {
+            (Some(p), Some(d), Some(t)) if d > 0.0 => p.bornes(d).ok().map(|b| (t as f64 * b.duree() / d) as u64),
+            _ => i.taille,
+        }))
+        .into(),
+        passage: l.passage.map(|p| p.texte()).unwrap_or_default().into(),
         etat: etat.into(),
         detail: detail.into(),
         progression: l.progression,

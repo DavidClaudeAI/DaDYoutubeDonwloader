@@ -49,6 +49,10 @@ projet ».
 
 - Sur une vidéo YouTube : le bouton **« ＋ Ajouter »** de la page (projet actif), ou le popup (choix du projet,
   nouveau projet). On peut fermer le popup et Brave : le logiciel continue.
+- **Un passage seulement** : à côté de « ＋ Ajouter », les boutons **« ⇤ Début »** et **« Fin ⇥ »** retiennent la
+  position de lecture ; « Ajouter » ne télécharge et ne convertit alors que ce morceau (début seul : jusqu'à la fin ;
+  fin seule : depuis le début ; « × » efface). Fichier rangé avec le passage dans son nom (`Titre [12m34-12m39].mp4`).
+  Indisponible pendant une pub, un direct, une première et sur les Shorts.
 - Dans les résultats d'une recherche YouTube : un bouton **« ＋ Ajouter »** sur chaque vidéo (projet actif), qui
   devient « ✓ Ajoutée » ; rien sur les Shorts, chaînes, playlists et publicités.
 - La fenêtre (icône près de l'horloge, ou menu Démarrer) montre la file du projet : onglets Tout / En cours / Rangés /

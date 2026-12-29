@@ -30,6 +30,19 @@ const ATTENTE_NVENC: u64 = 600;
 /// Au plus 10 essais avec le compte de secours par heure, tous projets confondus (compteur gardé dans la mémoire ;
 /// David, 29/12 : 3 était trop peu quand YouTube bloque tout). Plafond atteint : la vidéo attend, sans erreur.
 const ESSAIS_SECOURS_PAR_HEURE: usize = 10;
+/// La taille annoncée, proratisée à la durée d'un passage récupéré par morceau (règle 10).
+fn taille_attendue(infos: &ytd_coeur::Infos, passage: Option<ytd_coeur::Passage>) -> Option<u64> {
+    let t = infos.taille?;
+    match (passage, infos.duree) {
+        (Some(p), Some(d)) if d > 0.0 && p.par_morceau(d) => {
+            let b = p.bornes(d).ok()?;
+            let part = ((b.duree() + 2.0 * f64::from(ytd_coeur::passage::MARGE)) / d).min(1.0);
+            Some((t as f64 * part) as u64)
+        }
+        _ => Some(t),
+    }
+}
+
 /// Un essai avec le compte de secours : le jeton réservé dans le plafond, et la connexion dont viennent ses cookies.
 #[derive(Debug, Clone, Copy)]
 struct Essai {
@@ -637,7 +650,7 @@ impl Moteur {
         let Some(ctx) = self.contexte(cle, execution) else { return };
         let ligne = &ctx.ligne;
         let Some(dossier_travail) = self.preparer_dossier(&ctx.projet) else { return };
-        if let Some(t) = ligne.infos.as_ref().and_then(|i| i.taille)
+        if let Some(t) = ligne.infos.as_ref().and_then(|i| taille_attendue(i, ligne.passage))
             && !self.assez_de_place(&ctx.projet, t + t / 5)
         {
             return;
@@ -674,7 +687,20 @@ impl Moteur {
             Ok(i) => i,
             Err(m) => return self.echec(&ctx, &m, Suite::Definitive),
         };
-        if let Some(t) = infos.taille
+        // Un passage : bornes vérifiées dès que la durée est connue ; récupéré par morceau s'il est court (règle 9).
+        let mut section: Option<(String, f64)> = None;
+        if let (Some(p), Some(d)) = (ligne.passage, infos.duree) {
+            if let Err(m) = p.bornes(d) {
+                return self.echec(&ctx, &m, Suite::Definitive);
+            }
+            if p.par_morceau(d)
+                && let (Some(s), Ok(c)) = (p.section(d), recette::coupe(&p, d, None))
+            {
+                let longueur = c.duree + c.depuis + f64::from(ytd_coeur::passage::MARGE);
+                section = Some((s, longueur));
+            }
+        }
+        if let Some(t) = taille_attendue(&infos, ligne.passage)
             && !self.assez_de_place(&ctx.projet, t + t / 5)
         {
             return;
@@ -686,11 +712,23 @@ impl Moteur {
         // 2. Téléchargement.
         let modele = dossier_travail.join(format!("{}.source.%(ext)s", travail::prefixe(ligne)));
         let ffmpeg_dossier = outils.ffmpeg.as_ref().and_then(|f| f.parent().map(Path::to_path_buf));
-        let args = recette::args_telechargement(&url, ligne.essai, &modele, chemin_cookies.as_deref(), ffmpeg_dossier.as_deref(), node);
+        let args = recette::args_telechargement(
+            &url,
+            ligne.essai,
+            &modele,
+            chemin_cookies.as_deref(),
+            ffmpeg_dossier.as_deref(),
+            node,
+            section.as_ref().map(|(s, _)| s.as_str()),
+        );
+        let longueur_section = section.as_ref().map(|(_, l)| *l);
         let mut fichier: Option<PathBuf> = None;
         let service = Arc::clone(&self.service);
         let Some((code, erreurs)) = self.lancer_suivi(&ctx, Etape::Telechargement, &ytdlp, &args, |l| {
-            if let Some(p) = recette::progression_ytdlp(l) {
+            // Un passage est récupéré par ffmpeg, qui écrit `out_time_us=…` ; yt-dlp n'écrit son pourcentage qu'à la fin.
+            if let Some(p) = recette::progression_ffmpeg(l, longueur_section) {
+                service.progression(cle, p);
+            } else if let Some(p) = recette::progression_ytdlp(l) {
                 service.progression(cle, p);
             } else if !l.starts_with('[') && !l.trim().is_empty() && Path::new(l.trim()).is_absolute() {
                 fichier = Some(PathBuf::from(l.trim()));
@@ -772,17 +810,30 @@ impl Moteur {
         let son = trouver("audio").and_then(|s| s["codec_name"].as_str().map(str::to_string));
         let duree_source = flux["format"]["duration"].as_str().and_then(|d| d.parse::<f64>().ok());
         let plan = recette::plan_image(image["codec_name"].as_str().unwrap_or(""), image["pix_fmt"].as_str().unwrap_or(""));
-        if !plan.copie && outils.sans_nvenc {
+        // Un passage : où couper, recalculé ici à chaque préparation (règle 1) ; il est toujours réencodé (règle 2).
+        let coupe = match (ligne.passage, ligne.infos.as_ref().and_then(|i| i.duree).or(duree_source)) {
+            (Some(p), Some(d)) => match recette::coupe(&p, d, duree_source) {
+                Ok(c) => Some(c),
+                Err(m) => return self.echec(&ctx, &m, Suite::Definitive),
+            },
+            (Some(_), None) => return self.echec(&ctx, "Durée de la vidéo inconnue : impossible d'en couper un passage.", Suite::Definitive),
+            (None, _) => None,
+        };
+        if (!plan.copie || coupe.is_some()) && outils.sans_nvenc {
             return self.echec(&ctx, "Ce ffmpeg ne sait pas encoder avec la carte graphique (hevc_nvenc).", Suite::Definitive);
         }
 
         // Préparation.
         let sortie = dossier_travail.join(format!("{}.mp4", travail::prefixe(ligne)));
         let _ = travail::supprimer_avec_reessais(&sortie);
-        let duree = ligne.infos.as_ref().and_then(|i| i.duree).or(duree_source);
+        let duree = match coupe {
+            Some(c) => Some(c.duree),
+            None => ligne.infos.as_ref().and_then(|i| i.duree).or(duree_source),
+        };
         let service = Arc::clone(&self.service);
+        let args = recette::args_ffmpeg(&source, &sortie, plan, son.as_deref(), coupe);
         let Some((code, erreurs)) =
-            self.lancer_suivi(&ctx, Etape::Preparation, &ffmpeg, &recette::args_ffmpeg(&source, &sortie, plan, son.as_deref()), |l| {
+            self.lancer_suivi(&ctx, Etape::Preparation, &ffmpeg, &args, |l| {
                 if let Some(p) = recette::progression_ffmpeg(l, duree) {
                     service.progression(cle, p);
                 }
@@ -830,7 +881,8 @@ impl Moteur {
         let duree_relue = v["format"]["duration"].as_str().and_then(|d| d.parse::<f64>().ok()).unwrap_or(0.0);
         let a_le_son = v["streams"].as_array().is_some_and(|a| a.iter().any(|s| s["codec_type"] == "audio"));
         let taille_finale = std::fs::metadata(&sortie).map(|m| m.len()).unwrap_or(0);
-        if taille_finale < 1000 || !recette::duree_conforme(duree, duree_relue) || (son.is_some() && !a_le_son) {
+        let tolerance = if coupe.is_some() { 0.5 } else { 2.0 };
+        if taille_finale < 1000 || !recette::duree_conforme(duree, duree_relue, tolerance) || (son.is_some() && !a_le_son) {
             let _ = travail::supprimer_avec_reessais(&sortie);
             return self.echec(&ctx, "Fichier final incomplet (durée, son ou taille incorrects).", Suite::Definitive);
         }
@@ -838,7 +890,8 @@ impl Moteur {
         // Rangement sans écrasement : le nom prévu est écrit dans la mémoire AVANT le renommage.
         let titre = ligne.infos.as_ref().map(|i| i.titre.clone()).unwrap_or_default();
         let dossier = PathBuf::from(&ctx.projet.dossier);
-        let base = noms::nom_de_base(&titre, &ligne.video, &dossier, "mp4");
+        let suffixe = ligne.passage.map(|p| p.suffixe());
+        let base = noms::nom_de_base_passage(&titre, &ligne.video, &dossier, "mp4", suffixe.as_deref());
         let mut range = false;
         for nom in noms::candidats(&base, "mp4") {
             if self.rapporter(cle, execution, |m| m.nom_final_prevu(cle, &nom)).is_err() {

@@ -41,7 +41,13 @@ Vidéo libre de 10 min (4K AV1), `--download-sections "*300-309"` :
   sur les 2 premières secondes). Durées exactes (9,0 s).
 - vitesse : 9 s en 5 à 13 s ; 120 s de 4K en 75 s (≈ 1,6 × le temps réel) — ffmpeg télécharge plus lentement que le
   téléchargeur natif.
-- ffmpeg écrit `time=hh:mm:ss.xx` pendant la récupération : progression possible.
+- ffmpeg écrit `time=hh:mm:ss.xx` pendant la récupération : progression possible (`--downloader-args "ffmpeg:-progress
+  pipe:1 -nostats"` → `out_time_us=` sur la sortie de yt-dlp, essai confirmé).
+- **Piège trouvé avec la vraie recette** : en `.mkv` (`--merge-output-format mkv`), pas de liste de montage — l'image
+  part de l'image clé précédente (son à 1,384 s, durée 12,4 s au lieu de 11). **Un passage est donc récupéré en
+  `.mp4`** : temps 0 = début demandé pour les deux formats (préféré AV1 + AAC, repli H.264 + AAC), durées 11,0 / 11,1 s ;
+  coupe réencodée `-ss 2 -t 5` → 5,000 s, et première image identique à celle de la vidéo à 300 s (PSNR 46 dB, contre
+  23 dB pour l'image 0,5 s plus loin).
 
 ## Règles (relecture Fable du 29/12 + essai)
 
