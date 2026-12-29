@@ -39,14 +39,19 @@ function annoncer(texte, genre = "ok") {
   setTimeout(() => m.remove(), 5000);
 }
 
-async function cliquer(evenement) {
+// Bouton sous la vidéo ouverte.
+function cliquer(evenement) {
+  const videoId = videoIdCourante();
+  if (videoId) ajouter(evenement, videoId, document.getElementById(ID_BOUTON));
+}
+
+// Ajoute une vidéo au projet actif. `bouton` est désactivé pendant la demande ; sur un résultat de recherche, il
+// devient « ✓ Ajoutée » une fois la vidéo dans le projet.
+async function ajouter(evenement, videoId, bouton) {
   // Seul un vrai clic de David compte : un script de la page ne peut pas déclencher un ajout (revue n° 1).
   if (!evenement.isTrusted) return;
   evenement.preventDefault();
   evenement.stopPropagation();
-  const videoId = videoIdCourante();
-  if (!videoId) return;
-  const bouton = document.getElementById(ID_BOUTON);
   if (bouton) bouton.disabled = true;
   let r;
   try {
@@ -55,6 +60,9 @@ async function cliquer(evenement) {
     r = { type: "erreur", code: "extension_rechargee" };
   }
   if (bouton) bouton.disabled = false;
+  if (bouton?.classList.contains(CLASSE_RESULTAT) && (r.type === "ajoutee" || r.type === "deja_presente")) {
+    marquerAjoutee(bouton);
+  }
   const projet = r.projetNom ? ` à ${r.projetNom}` : "";
   switch (r.type) {
     case "ajoutee":
@@ -121,18 +129,78 @@ function injecter() {
   cible.insertBefore(b, cible.firstChild);
 }
 
+// ─── Page de recherche : un bouton « ＋ Ajouter » sur chaque vidéo (maquette, planche 5) ───
+
+const CLASSE_RESULTAT = "ytd-bouton-resultat";
+
+function surRecherche() {
+  return location.pathname === "/results";
+}
+
+// L'identifiant d'une vidéo d'après le lien de son titre. Seules les vidéos ordinaires (`/watch?v=`) en ont un : les
+// Shorts (`/shorts/`), chaînes, playlists et publicités n'ont pas ce lien ou pas ce bloc, et restent sans bouton.
+function videoIdDuLien(lien) {
+  const m = (lien?.getAttribute("href") || "").match(/^\/watch\?v=([A-Za-z0-9_-]{11})(?:&|$)/);
+  return m ? m[1] : null;
+}
+
+function marquerAjoutee(bouton) {
+  bouton.classList.add("ytd-ajoutee");
+  bouton.textContent = "✓ Ajoutée";
+  bouton.disabled = true;
+}
+
+// Pose le bouton sur la ligne de la chaîne de chaque vidéo. YouTube réutilise les blocs d'une recherche à l'autre :
+// un bouton qui ne porte plus l'identifiant de sa vidéo est remplacé.
+function injecterResultats() {
+  if (!surRecherche()) return;
+  for (const resultat of document.querySelectorAll("ytd-search ytd-video-renderer")) {
+    const videoId = videoIdDuLien(resultat.querySelector("a#video-title"));
+    const ligne = resultat.querySelector("#channel-info");
+    const existant = ligne?.querySelector(`.${CLASSE_RESULTAT}`);
+    if (existant && existant.dataset.video === videoId) continue;
+    existant?.remove();
+    if (!videoId || !ligne) continue;
+    const b = document.createElement("button");
+    b.className = `ytd-bouton ${CLASSE_RESULTAT}`;
+    b.type = "button";
+    b.dataset.video = videoId;
+    b.title = "Ajouter au projet actif de YouTube Downloader";
+    b.textContent = "＋ Ajouter";
+    b.addEventListener("click", (e) => {
+      // YouTube peut avoir réutilisé ce bloc pour une autre vidéo sans que le bouton ait encore été remplacé (après une
+      // nouvelle recherche) : le clic ne vaut que si le titre mène toujours à la vidéo du bouton (relecture du 29/12).
+      if (videoIdDuLien(resultat.querySelector("a#video-title")) !== videoId) {
+        e.preventDefault();
+        e.stopPropagation();
+        return injecterResultats();
+      }
+      ajouter(e, videoId, b);
+    });
+    // Le bloc entier mène à la vidéo : le clic sur le bouton ne doit pas l'ouvrir.
+    b.addEventListener("mousedown", (e) => e.stopPropagation());
+    ligne.appendChild(b);
+  }
+}
+
 // YouTube change de vidéo sans recharger la page : on réinjecte à chaque navigation.
 document.addEventListener("yt-navigate-finish", () => {
   document.getElementById(ID_BOUTON)?.remove();
-  setTimeout(injecter, 800);
+  setTimeout(() => {
+    injecter();
+    injecterResultats();
+  }, 800);
 });
-// Filet si l'événement de YouTube manque : au plus une vérification toutes les 500 ms.
+// Filet si l'événement de YouTube manque, et résultats chargés en défilant : au plus une vérification toutes les
+// 500 ms.
 let attente = null;
 new MutationObserver(() => {
   if (attente) return;
   attente = setTimeout(() => {
     attente = null;
     if (videoIdCourante() && !visible(document.getElementById(ID_BOUTON))) injecter();
+    injecterResultats();
   }, 500);
 }).observe(document.documentElement, { childList: true, subtree: true });
 injecter();
+injecterResultats();

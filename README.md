@@ -45,6 +45,8 @@ projet ».
 
 - Sur une vidéo YouTube : le bouton **« ＋ Ajouter »** de la page (projet actif), ou le popup (choix du projet,
   nouveau projet). On peut fermer le popup et Brave : le logiciel continue.
+- Dans les résultats d'une recherche YouTube : un bouton **« ＋ Ajouter »** sur chaque vidéo (projet actif), qui
+  devient « ✓ Ajoutée » ; rien sur les Shorts, chaînes, playlists et publicités.
 - La fenêtre (icône près de l'horloge, ou menu Démarrer) montre la file du projet : onglets Tout / En cours / Rangés /
   Erreurs, actions sur chaque vidéo, « Copier les sources », « Ouvrir le dossier ».
 

@@ -12,6 +12,17 @@
 }
 .ytd-bouton:hover { background: #c83a3f; }
 .ytd-bouton:disabled { opacity: .6; cursor: default; }
+/* Résultats de recherche : à droite du nom de la chaîne, un peu plus petit. */
+.ytd-bouton-resultat {
+  flex: none;
+  margin: 0 0 0 10px;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 15px;
+  font-size: 13px;
+}
+.ytd-bouton-resultat.ytd-ajoutee,
+.ytd-bouton-resultat.ytd-ajoutee:disabled { background: #272727; color: #46a758; opacity: 1; }
 .ytd-message {
   position: fixed;
   right: 24px;
