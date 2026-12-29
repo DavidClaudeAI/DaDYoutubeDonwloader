@@ -167,7 +167,16 @@ function injecterResultats() {
     b.dataset.video = videoId;
     b.title = "Ajouter au projet actif de YouTube Downloader";
     b.textContent = "＋ Ajouter";
-    b.addEventListener("click", (e) => ajouter(e, videoId, b));
+    b.addEventListener("click", (e) => {
+      // YouTube peut avoir réutilisé ce bloc pour une autre vidéo sans que le bouton ait encore été remplacé (après une
+      // nouvelle recherche) : le clic ne vaut que si le titre mène toujours à la vidéo du bouton (relecture du 29/12).
+      if (videoIdDuLien(resultat.querySelector("a#video-title")) !== videoId) {
+        e.preventDefault();
+        e.stopPropagation();
+        return injecterResultats();
+      }
+      ajouter(e, videoId, b);
+    });
     // Le bloc entier mène à la vidéo : le clic sur le bouton ne doit pas l'ouvrir.
     b.addEventListener("mousedown", (e) => e.stopPropagation());
     ligne.appendChild(b);
