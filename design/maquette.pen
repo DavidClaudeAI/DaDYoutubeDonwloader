@@ -7335,6 +7335,536 @@
               ]
             }
           ]
+        },
+        {
+          "type": "frame",
+          "id": "qC2xr",
+          "x": 0,
+          "y": 2840,
+          "name": "5 · Bouton dans les résultats de recherche",
+          "width": 1280,
+          "fill": "#0f0f0f",
+          "layout": "vertical",
+          "gap": 20,
+          "padding": 32,
+          "children": [
+            {
+              "type": "text",
+              "id": "Vivow",
+              "name": "Titre planche",
+              "fill": "#f1f1f1",
+              "fontFamily": "Roboto",
+              "fontSize": 18,
+              "fontWeight": "600",
+              "content": "5 · Page de recherche YouTube — bouton « ＋ Ajouter » sur chaque vidéo (projet actif)"
+            },
+            {
+              "type": "frame",
+              "id": "jtOS5",
+              "name": "Barre de recherche",
+              "width": 640,
+              "height": 40,
+              "stroke": "#303030",
+              "fill": "#121212",
+              "cornerRadius": 20,
+              "padding": [
+                0,
+                16
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "CFpEE",
+                  "name": "Requête",
+                  "fill": "#f1f1f1",
+                  "fontFamily": "Roboto",
+                  "fontSize": 15,
+                  "fontWeight": "normal",
+                  "content": "carl jung conférence zurich"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "T6ohC",
+              "name": "Résultat KidMillions",
+              "width": "fill_container",
+              "gap": 16,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "XUx4B",
+                  "name": "Miniature",
+                  "width": 360,
+                  "height": 202,
+                  "fill": "#272727",
+                  "cornerRadius": 12,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "HCPgc",
+                      "x": 310,
+                      "y": 176,
+                      "name": "Durée fond",
+                      "fill": "#000000cc",
+                      "cornerRadius": 4,
+                      "padding": [
+                        2,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "ipCoc",
+                          "name": "Durée",
+                          "fill": "#ffffff",
+                          "fontFamily": "Roboto",
+                          "fontSize": 12,
+                          "fontWeight": "500",
+                          "content": "38:05"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "dDBaY",
+                  "name": "Infos",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 8,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "IOzL2",
+                      "name": "Titre vidéo",
+                      "fill": "#f1f1f1",
+                      "fontFamily": "Roboto",
+                      "fontSize": 18,
+                      "fontWeight": "normal",
+                      "content": "Face To Face | Carl Gustav Jung (1959) HQ"
+                    },
+                    {
+                      "type": "text",
+                      "id": "YfUCj",
+                      "name": "Vues",
+                      "fill": "#aaaaaa",
+                      "fontFamily": "Roboto",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "content": "4,4 M de vues · il y a 9 ans"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "lEUaA",
+                      "name": "Ligne chaîne",
+                      "width": "fill_container",
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "ellipse",
+                          "id": "N4l2dS",
+                          "name": "Avatar",
+                          "width": 24,
+                          "height": 24,
+                          "fill": "#3a3a3a"
+                        },
+                        {
+                          "type": "text",
+                          "id": "Bissj",
+                          "name": "Chaîne",
+                          "fill": "#aaaaaa",
+                          "fontFamily": "Roboto",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "content": "KidMillions"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "FLoXr",
+                          "name": "Bouton Ajouter",
+                          "height": 30,
+                          "fill": "#e5484d",
+                          "cornerRadius": 15,
+                          "padding": [
+                            0,
+                            14
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "jlYX1",
+                              "name": "Libellé bouton",
+                              "fill": "#ffffff",
+                              "fontFamily": "Roboto",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "content": "＋ Ajouter"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "llsb0",
+                      "name": "Extrait",
+                      "fill": "#aaaaaa",
+                      "fontFamily": "Roboto",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "content": "Extrait de la description de la vidéo, tel que YouTube l'affiche dans les résultats…"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "I1phlv",
+              "name": "Résultat C.G. Jung Video Archive",
+              "width": "fill_container",
+              "gap": 16,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "hXxU4",
+                  "name": "Miniature",
+                  "width": 360,
+                  "height": 202,
+                  "fill": "#272727",
+                  "cornerRadius": 12,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "DWw7m",
+                      "x": 310,
+                      "y": 176,
+                      "name": "Durée fond",
+                      "fill": "#000000cc",
+                      "cornerRadius": 4,
+                      "padding": [
+                        2,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "s1HtSh",
+                          "name": "Durée",
+                          "fill": "#ffffff",
+                          "fontFamily": "Roboto",
+                          "fontSize": 12,
+                          "fontWeight": "500",
+                          "content": "21:29"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "NrbHJ",
+                  "name": "Infos",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 8,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "HL40e",
+                      "name": "Titre vidéo",
+                      "fill": "#f1f1f1",
+                      "fontFamily": "Roboto",
+                      "fontSize": 18,
+                      "fontWeight": "normal",
+                      "content": "C.G. Jung at Bollingen – Rare Documentary Footage"
+                    },
+                    {
+                      "type": "text",
+                      "id": "bcdCr",
+                      "name": "Vues",
+                      "fill": "#aaaaaa",
+                      "fontFamily": "Roboto",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "content": "210 k vues · il y a 3 ans"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "i4iSOL",
+                      "name": "Ligne chaîne",
+                      "width": "fill_container",
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "ellipse",
+                          "id": "trZaF",
+                          "name": "Avatar",
+                          "width": 24,
+                          "height": 24,
+                          "fill": "#3a3a3a"
+                        },
+                        {
+                          "type": "text",
+                          "id": "gMJ7u",
+                          "name": "Chaîne",
+                          "fill": "#aaaaaa",
+                          "fontFamily": "Roboto",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "content": "C.G. Jung Video Archive"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "uXsMq",
+                          "name": "Bouton Ajoutée",
+                          "height": 30,
+                          "fill": "#272727",
+                          "cornerRadius": 15,
+                          "padding": [
+                            0,
+                            14
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "qUESK",
+                              "name": "Libellé bouton",
+                              "fill": "#46a758",
+                              "fontFamily": "Roboto",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "content": "✓ Ajoutée"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "vaGaH",
+                      "name": "Extrait",
+                      "fill": "#aaaaaa",
+                      "fontFamily": "Roboto",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "content": "Extrait de la description de la vidéo, tel que YouTube l'affiche dans les résultats…"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "tzirO",
+              "name": "Résultat Psyche Travels",
+              "width": "fill_container",
+              "gap": 16,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "pX5oZ",
+                  "name": "Miniature",
+                  "width": 360,
+                  "height": 202,
+                  "fill": "#272727",
+                  "cornerRadius": 12,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "RCNU4",
+                      "x": 310,
+                      "y": 176,
+                      "name": "Durée fond",
+                      "fill": "#000000cc",
+                      "cornerRadius": 4,
+                      "padding": [
+                        2,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "U4m55K",
+                          "name": "Durée",
+                          "fill": "#ffffff",
+                          "fontFamily": "Roboto",
+                          "fontSize": 12,
+                          "fontWeight": "500",
+                          "content": "14:52"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "EmP2G",
+                  "name": "Infos",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 8,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "cnoqF",
+                      "name": "Titre vidéo",
+                      "fill": "#f1f1f1",
+                      "fontFamily": "Roboto",
+                      "fontSize": 18,
+                      "fontWeight": "normal",
+                      "content": "Carl Jung's House | A Journey Through Küsnacht"
+                    },
+                    {
+                      "type": "text",
+                      "id": "nDbg7",
+                      "name": "Vues",
+                      "fill": "#aaaaaa",
+                      "fontFamily": "Roboto",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "content": "96 k vues · il y a 1 an"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "UqnhC",
+                      "name": "Ligne chaîne",
+                      "width": "fill_container",
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "ellipse",
+                          "id": "hfStk",
+                          "name": "Avatar",
+                          "width": 24,
+                          "height": 24,
+                          "fill": "#3a3a3a"
+                        },
+                        {
+                          "type": "text",
+                          "id": "p502dp",
+                          "name": "Chaîne",
+                          "fill": "#aaaaaa",
+                          "fontFamily": "Roboto",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "content": "Psyche Travels"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "y8RoA",
+                          "name": "Bouton Ajouter",
+                          "height": 30,
+                          "fill": "#e5484d",
+                          "cornerRadius": 15,
+                          "padding": [
+                            0,
+                            14
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "Uo52g",
+                              "name": "Libellé bouton",
+                              "fill": "#ffffff",
+                              "fontFamily": "Roboto",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "content": "＋ Ajouter"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "W5AvT",
+                      "name": "Extrait",
+                      "fill": "#aaaaaa",
+                      "fontFamily": "Roboto",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "content": "Extrait de la description de la vidéo, tel que YouTube l'affiche dans les résultats…"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "Kko86",
+              "name": "Notes",
+              "width": "fill_container",
+              "stroke": "#323741",
+              "fill": "#1e2126",
+              "cornerRadius": 10,
+              "layout": "vertical",
+              "gap": 6,
+              "padding": 16,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "fYYnK",
+                  "name": "Note",
+                  "width": "fill_container",
+                  "fill": "#eceef1",
+                  "fontFamily": "Roboto",
+                  "fontSize": 13,
+                  "fontWeight": "normal",
+                  "content": "• Toujours visible, sur la ligne de la chaîne, à droite du nom : même bouton rouge que sous la vidéo, un peu plus petit.",
+                  "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "text",
+                  "id": "U7lHd2",
+                  "name": "Note",
+                  "width": "fill_container",
+                  "fill": "#eceef1",
+                  "fontFamily": "Roboto",
+                  "fontSize": 13,
+                  "fontWeight": "normal",
+                  "content": "• Un clic : la vidéo part dans le projet actif de YTD, le toast YTD confirme, le bouton devient « ✓ Ajoutée ».",
+                  "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "text",
+                  "id": "yOKE3",
+                  "name": "Note",
+                  "width": "fill_container",
+                  "fill": "#eceef1",
+                  "fontFamily": "Roboto",
+                  "fontSize": 13,
+                  "fontWeight": "normal",
+                  "content": "• Seulement les vidéos de la page de recherche : rien sur les Shorts, chaînes, playlists ni publicités.",
+                  "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "text",
+                  "id": "X9XHMW",
+                  "name": "Note",
+                  "width": "fill_container",
+                  "fill": "#eceef1",
+                  "fontFamily": "Roboto",
+                  "fontSize": 13,
+                  "fontWeight": "normal",
+                  "content": "• YTD fermé ou aucun projet actif : le bouton reste, et le clic affiche le même message qu'aujourd'hui sous la vidéo.",
+                  "textGrowth": "fixed-width"
+                }
+              ]
+            }
+          ]
         }
       ]
     }
