@@ -23,6 +23,34 @@
 }
 .ytd-bouton-resultat.ytd-ajoutee,
 .ytd-bouton-resultat.ytd-ajoutee:disabled { background: #272727; color: #46a758; opacity: 1; }
+/* Marques « Début » / « Fin » d'un passage (cadrage passage, planche 7). */
+.ytd-marques { display: inline-flex; align-items: center; gap: 8px; margin-right: 8px; }
+.ytd-marque {
+  height: 36px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 18px;
+  background: #272727;
+  color: #f1f1f1;
+  font: 500 14px Roboto, Arial, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ytd-marque:hover { background: #3a3a3a; }
+.ytd-marque.ytd-marquee { background: #2f8f83; color: #fff; }
+.ytd-marque.ytd-marquee:hover { background: #287a70; }
+.ytd-marque:disabled { opacity: .4; cursor: default; }
+.ytd-effacer {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 14px;
+  background: #272727;
+  color: #aaa;
+  font: 16px Roboto, Arial, sans-serif;
+  cursor: pointer;
+}
+.ytd-effacer:hover { color: #fff; }
 .ytd-message {
   position: fixed;
   right: 24px;

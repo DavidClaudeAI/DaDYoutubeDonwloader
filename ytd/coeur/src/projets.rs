@@ -273,6 +273,7 @@ mod tests {
             progression: 0.0,
             execution: 0,
             source: None,
+            passage: None,
         }
     }
 

@@ -40,6 +40,7 @@ export struct LigneUi {
     peut-retirer: bool,
     peut-tete: bool,
     peut-reconnecter: bool,
+    passage: string, // « 12:34 → 12:39 », vide = vidéo entière
 }
 
 component Lien inherits TouchArea {
@@ -323,7 +324,17 @@ export component FenetrePrincipale inherits Window {
                                     horizontal-stretch: 1;
                                     alignment: center;
                                     spacing: 3px;
-                                    Text { text: l.titre; color: Couleurs.texte; font-size: 13px; font-weight: 600; overflow: elide; }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Text { text: l.titre; color: Couleurs.texte; font-size: 13px; font-weight: 600; overflow: elide; }
+                                        if l.passage != "": Rectangle {
+                                            horizontal-stretch: 0;
+                                            width: txt-passage.preferred-width + 16px;
+                                            border-radius: 9px;
+                                            background: #2ba3a033;
+                                            txt-passage := Text { text: l.passage; color: #5fd3c4; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                                        }
+                                    }
                                     Text { text: l.chaine; color: Couleurs.discret; font-size: 12px; overflow: elide; }
                                 }
                                 Text { text: l.duree; color: Couleurs.discret; font-size: 12px; width: 70px; vertical-alignment: center; }

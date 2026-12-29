@@ -15,7 +15,8 @@ use serde_json::Value;
 use crate::video_id::VideoId;
 
 /// 2 (29/12) : état `attend_connexion` — un logiciel plus ancien le refuse en disant « version plus récente ».
-pub const VERSION_FORMAT: u32 = 2;
+/// 3 (29/12) : passage d'une vidéo (un logiciel plus ancien l'ignorerait et téléchargerait la vidéo entière).
+pub const VERSION_FORMAT: u32 = 3;
 /// Nombre de réponses gardées pour l'idempotence (G16).
 pub const REPONSES_GARDEES: usize = 200;
 
@@ -133,6 +134,9 @@ pub struct Ligne {
     /// Nom du fichier source rendu par yt-dlp dans le dossier de travail (la préparation n'utilise que lui).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    /// Le passage demandé (cadrage `CADRAGE-PASSAGE.md`) ; absent = vidéo entière.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passage: Option<crate::Passage>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -389,6 +393,7 @@ pub(crate) mod tests {
             progression: 0.5,
             execution: 3,
             source: Some("dQw4w9WgXcQ-1.source.mkv".into()),
+            passage: crate::Passage::nouveau(Some(754), Some(759)).expect("valide"),
         });
         m
     }
@@ -454,6 +459,23 @@ pub(crate) mod tests {
         fs::write(bak(&c), b"pas du json non plus").expect("écrire");
         assert!(matches!(Memoire::lire(&c), Err(ErreurLecture::Illisible(_))));
         assert_eq!(fs::read(&c).expect("toujours là"), b"pas du json");
+    }
+
+    #[test]
+    fn memoire_v2_relue_sans_passage_et_reecrite_en_v3() {
+        let t = Temp::nouveau("v2");
+        let c = t.0.join("etat.json");
+        let mut v = serde_json::to_value(exemple()).expect("json");
+        v["version"] = 2.into();
+        v["lignes"][0].as_object_mut().expect("ligne").remove("passage");
+        fs::write(&c, serde_json::to_vec(&v).expect("octets")).expect("écrire");
+        let m = Memoire::lire(&c).expect("lue");
+        assert_eq!(m.version, VERSION_FORMAT);
+        assert_eq!(m.lignes[0].passage, None, "une ligne v2 est une vidéo entière");
+        // Et un passage fait l'aller-retour.
+        let e = exemple();
+        e.ecrire(&c).expect("écrire");
+        assert_eq!(Memoire::lire(&c).expect("relue").lignes[0].passage, e.lignes[0].passage);
     }
 
     #[test]

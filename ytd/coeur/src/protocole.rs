@@ -21,7 +21,8 @@ pub const VERSION: u64 = 1;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Demande {
     Etat { video: Option<VideoId> },
-    Ajouter { video: VideoId, projet: String, forcer: bool },
+    /// `passage` : seulement un morceau de la vidéo (marques Début / Fin de la page YouTube) ; absent = entière.
+    Ajouter { video: VideoId, projet: String, forcer: bool, passage: Option<crate::Passage> },
     CreerProjet { nom: String, video: Option<VideoId> },
     CreerProjetAutreDossier { nom: String, video: Option<VideoId> },
     ChoisirActif { projet: String },
@@ -117,13 +118,26 @@ pub fn lire(octets: &[u8]) -> Result<(String, Demande), Rejet> {
             Demande::Etat { video: video(false)? }
         }
         "ajouter" => {
-            champs(&["videoId", "projetId", "forcer"])?;
+            champs(&["videoId", "projetId", "forcer", "debut", "fin"])?;
             let forcer = match o.get("forcer") {
                 None => false,
                 Some(Value::Bool(b)) => *b,
                 Some(_) => return Err(rejet(Some(id), "message_invalide", "champ « forcer » invalide")),
             };
-            Demande::Ajouter { video: video(true)?.expect("obligatoire"), projet: texte("projetId")?, forcer }
+            // Marques en secondes entières (l'extension arrondit) ; tout autre nombre est refusé.
+            let marque = |k: &str| -> Result<Option<u32>, Rejet> {
+                match o.get(k) {
+                    None | Some(Value::Null) => Ok(None),
+                    Some(v) => v
+                        .as_u64()
+                        .and_then(|n| u32::try_from(n).ok())
+                        .map(Some)
+                        .ok_or_else(|| rejet(Some(id), "passage_invalide", &format!("marque « {k} » invalide"))),
+                }
+            };
+            let passage = crate::Passage::nouveau(marque("debut")?, marque("fin")?)
+                .map_err(|e| rejet(Some(id), "passage_invalide", e))?;
+            Demande::Ajouter { video: video(true)?.expect("obligatoire"), projet: texte("projetId")?, forcer, passage }
         }
         "creer_projet" => {
             champs(&["nom", "videoId"])?;
@@ -278,7 +292,7 @@ pub fn traiter(
     let reponse = match &demande {
         Demande::Etat { video } => etat(m, Some(&id), video.as_ref()),
         Demande::Lancer => etat(m, Some(&id), None),
-        Demande::Ajouter { video, projet, forcer } => match m.ajouter(video.clone(), projet, *forcer, maintenant) {
+        Demande::Ajouter { video, projet, forcer, passage } => match m.ajouter_passage(video.clone(), *passage, projet, *forcer, maintenant) {
             Ok(Ajout::Ajoutee { position, .. }) => {
                 effets.push(Effet::FileChangee);
                 effets.push(Effet::VideoAjoutee { projet_id: projet.clone(), projet: nom_projet(m, projet), position });
@@ -559,6 +573,29 @@ mod tests {
         assert_eq!(t.reponse["type"], "ok");
         assert_eq!((m.lignes[0].etape, m.lignes[0].essai), (Etape::EnAttente, 3));
         assert!(t.effets.iter().any(|e| matches!(e, Effet::FileChangee)), "le moteur est réveillé");
+    }
+
+    #[test]
+    fn ajout_d_un_passage_et_marques_refusees() {
+        let mut m = memoire();
+        let p = m.creer_projet("P", None, 0, |_| Ok(())).expect("projet");
+        let t = envoyer(&mut m, json!({"v":1,"id":"p1","type":"ajouter","videoId":"dQw4w9WgXcQ","projetId":p,"debut":754,"fin":759}));
+        assert_eq!(t.reponse["type"], "ajoutee");
+        assert_eq!(m.lignes[0].passage, crate::Passage::nouveau(Some(754), Some(759)).expect("ok"));
+        // Même vidéo, entière : nouvelle ligne ; même passage : déjà présente.
+        let t = envoyer(&mut m, json!({"v":1,"id":"p2","type":"ajouter","videoId":"dQw4w9WgXcQ","projetId":p}));
+        assert_eq!(t.reponse["type"], "ajoutee");
+        let t = envoyer(&mut m, json!({"v":1,"id":"p3","type":"ajouter","videoId":"dQw4w9WgXcQ","projetId":p,"debut":754,"fin":759}));
+        assert_eq!(t.reponse["type"], "deja_presente");
+        for (k, mauvais) in [("p4", json!({"debut": 10, "fin": 5})), ("p5", json!({"debut": 1.5})), ("p6", json!({"fin": -3})),
+                             ("p7", json!({"debut": "10"})), ("p8", json!({"fin": 0}))] {
+            let mut d = json!({"v":1,"id":k,"type":"ajouter","videoId":"dQw4w9WgXcQ","projetId":p});
+            for (c, v) in mauvais.as_object().expect("objet") {
+                d[c] = v.clone();
+            }
+            assert_eq!(code(&envoyer(&mut m, d)), Some("passage_invalide"), "{k}");
+        }
+        assert_eq!(m.lignes.len(), 2);
     }
 
     #[test]
