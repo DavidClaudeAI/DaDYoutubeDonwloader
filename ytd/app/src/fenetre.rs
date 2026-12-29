@@ -936,10 +936,17 @@ thread_local! {
     static CREATION_TOAST: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Ce que le crochet de création change pour une fenêtre de toast.
+/// Ce que le crochet de création change, pour toutes les fenêtres puis pour celles des toasts.
+///
+/// Toutes sont opaques : Slint les crée transparentes par défaut sous Windows (DWM laisse voir ce qu'il y a derrière
+/// chaque pixel d'alpha nul), et son rendu logiciel ne repeint que les zones qui changent. Après une réduction ou un
+/// masquage, Windows vide l'image de la fenêtre : tant que le reste n'était pas repeint, on voyait au travers et seuls
+/// les boutons et la ligne en cours restaient dessinés. Aucun fond de YTD n'est translucide (les coins arrondis des
+/// toasts viennent de DWM), donc l'opacité ne retire rien.
 fn attributs_fenetre(a: slint::winit_030::winit::window::WindowAttributes) -> slint::winit_030::winit::window::WindowAttributes {
     use slint::winit_030::winit::platform::windows::WindowAttributesExtWindows;
     use slint::winit_030::winit::window::WindowLevel;
+    let a = a.with_transparent(false);
     if CREATION_TOAST.with(Cell::get) {
         a.with_active(false).with_skip_taskbar(true).with_decorations(false).with_resizable(false).with_window_level(WindowLevel::AlwaysOnTop)
     } else {

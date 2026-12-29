@@ -19,7 +19,7 @@ path = "src/bin/faux_outil.rs"
 [dependencies]
 ytd-coeur = { path = "../coeur" }
 serde_json = "1"
-slint = { version = "=1.18.1", features = ["renderer-software", "raw-window-handle-06", "unstable-winit-030"] }
+slint = { version = "=1.19.1", features = ["renderer-software", "raw-window-handle-06", "unstable-winit-030"] }
 raw-window-handle = "0.6"
 tray-icon = "0.26"
 rfd = "0.18"
@@ -51,7 +51,7 @@ windows = { version = "0.62", features = [
 ] }
 
 [build-dependencies]
-slint-build = "=1.18.1"
+slint-build = "=1.19.1"
 embed-resource = "3"
 
 [lints]
