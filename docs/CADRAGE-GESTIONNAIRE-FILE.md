@@ -374,7 +374,7 @@ cookies DPAPI), extension `extension`, tableau Slint `tableau`, scripts `install
 | ⑧ | Notification Windows depuis un exécutable non empaqueté | ✅ Notification WinRT avec une identité `HKCU\Software\Classes\AppUserModelId\<id>` (nom affiché), **sans raccourci**. | Vue par David. |
 | ⑨ | Identifiant d'extension stable avec `key` | ✅ `padgpenildahhcohgoicobmgcmgniocp`, calculé d'avance, affiché par Brave, accepté par `allowed_origins`. Clé privée hors du dépôt (`%LOCALAPPDATA%\YTD-essais\cle-extension.pem`), utile seulement pour empaqueter. | Liaison acceptée. |
 | ⑩ | Tableau Slint à lignes sur mesure avec vignettes | ✅ Slint 1.18.1, `ListView` de 300 lignes (vignette, titre, chaîne, état, barre, bouton) : défilement fluide, vignettes affichées, titres coupés par « … ». | Vu par David. |
-| ⑪ | yt-dlp avec ces cookies 24 h plus tard | ⏳ À relancer le **29/12 après 02 h 48** : `ytd-essai.exe --essai-cookies "https://www.youtube.com/playlist?list=LL"`. | — |
+| ⑪ | yt-dlp avec ces cookies 24 h plus tard | ❌ **Échec, constaté en vrai le 29/12 à 13 h 29** : cookies du compte de secours envoyés le 28/12 à 13 h 29 (fenêtre privée) ; 24 h plus tard YouTube bloque la connexion (« confirme que tu n'es pas un robot », vérifié sans cookies sur 2 vidéos), YTD essaie avec le compte de secours → **cookies refusés**, effacés, « connecte le compte de secours ». | Décision (c) « pas de rotation » **à rouvrir** avec David. |
 
 **Ce que ça change pour la suite**
 - **L2** : le vrai logiciel se déclare sous la clé **Chrome** (une seule clé). Le relais lance le logiciel hors du job
