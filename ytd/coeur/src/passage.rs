@@ -73,12 +73,26 @@ impl Passage {
         self.bornes(duree).is_ok_and(|b| b.duree() <= duree / 2.0)
     }
 
-    /// L'argument de `--download-sections`, marge comprise (bornée à 0 et à la durée) : uniquement des nombres.
-    pub fn section(&self, duree: f64) -> Option<String> {
+    /// La section récupérée par morceau : le passage plus la marge de chaque côté, bornée à 0 et à la durée. Seule
+    /// source de vérité pour l'argument de yt-dlp, la coupe, la taille et la progression (relecture du 29/12).
+    pub fn section_bornes(&self, duree: f64) -> Option<Bornes> {
         let b = self.bornes(duree).ok()?;
-        let debut = (b.debut - f64::from(MARGE)).max(0.0);
-        let fin = (b.fin + f64::from(MARGE)).min(duree);
-        Some(format!("*{debut:.0}-{fin:.0}"))
+        Some(Bornes { debut: (b.debut - f64::from(MARGE)).max(0.0), fin: (b.fin + f64::from(MARGE)).min(duree) })
+    }
+
+    /// L'argument de `--download-sections` : uniquement des nombres.
+    pub fn section(&self, duree: f64) -> Option<String> {
+        let s = self.section_bornes(duree)?;
+        Some(format!("*{:.0}-{:.0}", s.debut, s.fin))
+    }
+
+    /// Tolérance de la vérification du fichier final : 0,5 s, mais 2 s quand le passage va jusqu'au bout de la vidéo
+    /// (la durée annoncée par YouTube est arrondie, souvent au-dessus de la durée réelle — relecture du 29/12).
+    pub fn tolerance(&self, duree: f64) -> f64 {
+        match self.bornes(duree) {
+            Ok(b) if b.fin < duree - 1.0 => 0.5,
+            _ => 2.0,
+        }
     }
 
     /// Le suffixe du nom de fichier (règle 8) : `[12m34-12m39]`, `[1h02m34-1h02m39]`, `[12m34-fin]`, `[debut-12m39]`.
@@ -168,5 +182,16 @@ mod tests {
         assert_eq!(p(Some(754), Some(759)).texte(), "12:34 → 12:39");
         assert_eq!(p(Some(3754), None).texte(), "1:02:34 → fin");
         assert_eq!(p(None, Some(59)).texte(), "début → 0:59");
+    }
+
+    #[test]
+    fn section_et_tolerance() {
+        let court = p(Some(754), Some(759));
+        assert_eq!(court.section_bornes(5467.0), Some(Bornes { debut: 752.0, fin: 761.0 }));
+        assert_eq!(court.section_bornes(5467.0).map(|s| s.duree()), Some(9.0));
+        assert_eq!(p(Some(590), None).section_bornes(600.0), Some(Bornes { debut: 588.0, fin: 600.0 }));
+        assert_eq!(court.tolerance(5467.0), 0.5);
+        assert_eq!(p(Some(180), None).tolerance(213.0), 2.0, "jusqu'à la fin : durée annoncée arrondie");
+        assert_eq!(p(Some(10), Some(213)).tolerance(213.0), 2.0);
     }
 }

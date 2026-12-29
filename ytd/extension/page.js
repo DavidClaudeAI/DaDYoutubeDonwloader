@@ -91,8 +91,13 @@ function afficherMarques() {
   const aMoi = marques.video === videoIdCourante();
   const d = aMoi ? marques.debut : null;
   const f = aMoi ? marques.fin : null;
-  debut.textContent = d === null ? "⇤ Début" : `⇤ Début ${horloge(d)}`;
-  fin.textContent = f === null ? "Fin ⇥" : `Fin ${horloge(f)} ⇥`;
+  // N'écrire que ce qui change : une écriture, même identique, réveillerait l'observateur de la page sans fin
+  // (relecture du 29/12).
+  const ecrire = (el, texte) => {
+    if (el.textContent !== texte) el.textContent = texte;
+  };
+  ecrire(debut, d === null ? "⇤ Début" : `⇤ Début ${horloge(d)}`);
+  ecrire(fin, f === null ? "Fin ⇥" : `Fin ${horloge(f)} ⇥`);
   debut.classList.toggle("ytd-marquee", d !== null);
   fin.classList.toggle("ytd-marquee", f !== null);
   effacer.hidden = d === null && f === null;
@@ -323,5 +328,10 @@ new MutationObserver(() => {
     injecterResultats();
   }, 500);
 }).observe(document.documentElement, { childList: true, subtree: true });
+// État « pub / direct » des marques : vérifié chaque seconde tant que les boutons sont là (une pub démarre sans
+// forcément changer la page).
+setInterval(() => {
+  if (document.getElementById(ID_MARQUES)) afficherMarques();
+}, 1000);
 injecter();
 injecterResultats();

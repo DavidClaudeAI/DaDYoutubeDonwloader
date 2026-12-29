@@ -30,19 +30,6 @@ const ATTENTE_NVENC: u64 = 600;
 /// Au plus 10 essais avec le compte de secours par heure, tous projets confondus (compteur gardé dans la mémoire ;
 /// David, 29/12 : 3 était trop peu quand YouTube bloque tout). Plafond atteint : la vidéo attend, sans erreur.
 const ESSAIS_SECOURS_PAR_HEURE: usize = 10;
-/// La taille annoncée, proratisée à la durée d'un passage récupéré par morceau (règle 10).
-fn taille_attendue(infos: &ytd_coeur::Infos, passage: Option<ytd_coeur::Passage>) -> Option<u64> {
-    let t = infos.taille?;
-    match (passage, infos.duree) {
-        (Some(p), Some(d)) if d > 0.0 && p.par_morceau(d) => {
-            let b = p.bornes(d).ok()?;
-            let part = ((b.duree() + 2.0 * f64::from(ytd_coeur::passage::MARGE)) / d).min(1.0);
-            Some((t as f64 * part) as u64)
-        }
-        _ => Some(t),
-    }
-}
-
 /// Un essai avec le compte de secours : le jeton réservé dans le plafond, et la connexion dont viennent ses cookies.
 #[derive(Debug, Clone, Copy)]
 struct Essai {
@@ -630,7 +617,7 @@ impl Moteur {
     /// Un échec de yt-dlp : disque plein → attente du projet ; sinon classement et essai suivant éventuel.
     fn echec_ytdlp(&self, ctx: &Contexte, erreurs: &str, dossier_travail: &Path, essai: Option<Essai>) {
         if recette::disque_plein(erreurs) {
-            let besoin = ctx.ligne.infos.as_ref().and_then(|i| i.taille).map_or(1 << 30, |t| t + t / 5);
+            let besoin = ctx.ligne.infos.as_ref().and_then(|i| recette::taille_attendue(i, ctx.ligne.passage)).map_or(1 << 30, |t| t + t / 5);
             return self.injoignable(&ctx.projet, "Disque plein : libère de la place, la file reprendra seule.", besoin);
         }
         if self.cookies_refuses(erreurs, essai) && self.secours_disponible() {
@@ -650,7 +637,7 @@ impl Moteur {
         let Some(ctx) = self.contexte(cle, execution) else { return };
         let ligne = &ctx.ligne;
         let Some(dossier_travail) = self.preparer_dossier(&ctx.projet) else { return };
-        if let Some(t) = ligne.infos.as_ref().and_then(|i| taille_attendue(i, ligne.passage))
+        if let Some(t) = ligne.infos.as_ref().and_then(|i| recette::taille_attendue(i, ligne.passage))
             && !self.assez_de_place(&ctx.projet, t + t / 5)
         {
             return;
@@ -694,13 +681,12 @@ impl Moteur {
                 return self.echec(&ctx, &m, Suite::Definitive);
             }
             if p.par_morceau(d)
-                && let (Some(s), Ok(c)) = (p.section(d), recette::coupe(&p, d, None))
+                && let (Some(s), Some(b)) = (p.section(d), p.section_bornes(d))
             {
-                let longueur = c.duree + c.depuis + f64::from(ytd_coeur::passage::MARGE);
-                section = Some((s, longueur));
+                section = Some((s, b.duree()));
             }
         }
-        if let Some(t) = taille_attendue(&infos, ligne.passage)
+        if let Some(t) = recette::taille_attendue(&infos, ligne.passage)
             && !self.assez_de_place(&ctx.projet, t + t / 5)
         {
             return;
@@ -812,10 +798,17 @@ impl Moteur {
         let plan = recette::plan_image(image["codec_name"].as_str().unwrap_or(""), image["pix_fmt"].as_str().unwrap_or(""));
         // Un passage : où couper, recalculé ici à chaque préparation (règle 1) ; il est toujours réencodé (règle 2).
         let coupe = match (ligne.passage, ligne.infos.as_ref().and_then(|i| i.duree).or(duree_source)) {
-            (Some(p), Some(d)) => match recette::coupe(&p, d, duree_source) {
-                Ok(c) => Some(c),
-                Err(m) => return self.echec(&ctx, &m, Suite::Definitive),
-            },
+            (Some(p), Some(d)) => {
+                // Source ni section ni vidéo entière : on la retélécharge plutôt que de mal couper.
+                let Some(nature) = recette::reconnaitre_source(&p, d, duree_source) else {
+                    travail::effacer_ligne(&dossier_travail, ligne);
+                    return self.echec(&ctx, "Passage téléchargé incomplet : « Réessayer » le retéléchargera.", Suite::Retelecharger);
+                };
+                match recette::coupe(&p, d, nature) {
+                    Ok(c) => Some(c),
+                    Err(m) => return self.echec(&ctx, &m, Suite::Definitive),
+                }
+            }
             (Some(_), None) => return self.echec(&ctx, "Durée de la vidéo inconnue : impossible d'en couper un passage.", Suite::Definitive),
             (None, _) => None,
         };
@@ -881,7 +874,10 @@ impl Moteur {
         let duree_relue = v["format"]["duration"].as_str().and_then(|d| d.parse::<f64>().ok()).unwrap_or(0.0);
         let a_le_son = v["streams"].as_array().is_some_and(|a| a.iter().any(|s| s["codec_type"] == "audio"));
         let taille_finale = std::fs::metadata(&sortie).map(|m| m.len()).unwrap_or(0);
-        let tolerance = if coupe.is_some() { 0.5 } else { 2.0 };
+        let tolerance = match (ligne.passage, ligne.infos.as_ref().and_then(|i| i.duree)) {
+            (Some(p), Some(d)) => p.tolerance(d),
+            _ => 2.0,
+        };
         if taille_finale < 1000 || !recette::duree_conforme(duree, duree_relue, tolerance) || (son.is_some() && !a_le_son) {
             let _ = travail::supprimer_avec_reessais(&sortie);
             return self.echec(&ctx, "Fichier final incomplet (durée, son ou taille incorrects).", Suite::Definitive);

@@ -78,6 +78,15 @@ Vidéo libre de 10 min (4K AV1), `--download-sections "*300-309"` :
 13. Mémoire v3 : test « v2 relue → pas de passage » ; un retour à l'ancien logiciel dira « version plus récente ».
 14. Marge fixe de 2 s, aucun réglage.
 
+**Relecture du code (29/12)** :
+- Bornes de la section calculées à un seul endroit (`Passage::section_bornes`) : argument de yt-dlp, coupe, taille,
+  progression.
+- Source reconnue à sa durée (la plus proche de la section ou de la vidéo entière) ; ni l'une ni l'autre → retéléchargée.
+- Tolérance de 2 s quand le passage va jusqu'au bout (durée YouTube arrondie), 0,5 s sinon.
+- Son réencodé aussi pour un passage (coupé au même instant que l'image).
+- Écart accepté : « Début 9:00 » et « Début 9:00 + Fin au bout de la vidéo » font deux lignes (la durée n'est pas
+  connue à l'ajout).
+
 ## Technique (fichiers)
 
 - `extension/page.js`, `extension/background.js` : les boutons lisent `currentTime` du lecteur ; `ajouter` envoie `debut` / `fin` (secondes,

@@ -117,16 +117,51 @@ pub struct Coupe {
     pub duree: f64,
 }
 
-/// La coupe d'un passage. La source a été récupérée par morceau (`Passage::par_morceau`) : son temps 0 est le début
-/// de la section (début − marge, borné à 0 — essai réel du 29/12). Garde-fou : si sa durée ne correspond pas à la
-/// section (yt-dlp retombé sur la vidéo entière), elle est coupée en temps absolu. Recalculée à chaque préparation.
-pub fn coupe(passage: &crate::Passage, duree_video: f64, duree_source: Option<f64>) -> Result<Coupe, String> {
+/// La taille annoncée, proratisée à la section d'un passage récupéré par morceau (règle 10).
+pub fn taille_attendue(infos: &Infos, passage: Option<crate::Passage>) -> Option<u64> {
+    let t = infos.taille?;
+    match (passage, infos.duree) {
+        (Some(p), Some(d)) if d > 0.0 && p.par_morceau(d) => {
+            let s = p.section_bornes(d)?;
+            Some((t as f64 * (s.duree() / d).min(1.0)) as u64)
+        }
+        _ => Some(t),
+    }
+}
+
+/// Ce que contient la source d'un passage, reconnu à sa durée.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourcePassage {
+    /// La section récupérée par morceau : son temps 0 est le début de la section (essai réel du 29/12, en .mp4).
+    Section,
+    /// La vidéo entière (long passage, ou yt-dlp retombé sur le téléchargement normal) : temps absolu.
+    Entiere,
+}
+
+/// Reconnaît la source à sa durée (règle 1 ; relecture du 29/12) : la plus proche de la section ou de la vidéo
+/// entière, à condition d'en être assez près. `None` : source inattendue, à retélécharger plutôt que mal couper.
+pub fn reconnaitre_source(passage: &crate::Passage, duree_video: f64, duree_source: Option<f64>) -> Option<SourcePassage> {
+    let d = duree_source?;
+    let ecart_entiere = (d - duree_video).abs();
+    let ecart_section = passage
+        .par_morceau(duree_video)
+        .then(|| passage.section_bornes(duree_video))
+        .flatten()
+        .map(|s| (d - s.duree()).abs());
+    match ecart_section {
+        Some(e) if e <= 1.5 && e <= ecart_entiere => Some(SourcePassage::Section),
+        _ if ecart_entiere <= 2.5 => Some(SourcePassage::Entiere),
+        _ => None,
+    }
+}
+
+/// La coupe d'un passage dans une source reconnue : où commencer, et combien de temps.
+pub fn coupe(passage: &crate::Passage, duree_video: f64, source: SourcePassage) -> Result<Coupe, String> {
     let b = passage.bornes(duree_video)?;
-    let debut_section = (b.debut - f64::from(crate::passage::MARGE)).max(0.0);
-    let fin_section = (b.fin + f64::from(crate::passage::MARGE)).min(duree_video);
-    let est_la_section = passage.par_morceau(duree_video)
-        && duree_source.is_some_and(|d| (d - (fin_section - debut_section)).abs() <= 1.5);
-    let depuis = if est_la_section { b.debut - debut_section } else { b.debut };
+    let depuis = match source {
+        SourcePassage::Entiere => b.debut,
+        SourcePassage::Section => b.debut - passage.section_bornes(duree_video).map_or(0.0, |s| s.debut),
+    };
     Ok(Coupe { depuis, duree: b.duree() })
 }
 
@@ -259,7 +294,8 @@ pub fn args_ffmpeg(source: &Path, sortie: &Path, plan: PlanImage, son: Option<&s
         );
     }
     match son {
-        Some("aac") => a.extend(["-c:a".into(), "copy".into()]),
+        // Un passage : le son est réencodé aussi, pour être coupé au même instant que l'image (relecture du 29/12).
+        Some("aac") if coupe.is_none() => a.extend(["-c:a".into(), "copy".into()]),
         Some(_) => a.extend(["-c:a".into(), "aac".into(), "-b:a".into(), "320k".into()]),
         None => {}
     }
@@ -489,18 +525,29 @@ mod tests {
 
     #[test]
     fn coupe_dans_la_section_ou_en_temps_absolu() {
+        use SourcePassage::{Entiere, Section};
         let p = crate::Passage::nouveau(Some(754), Some(759)).expect("ok").expect("passage");
         // Section *752-761 (9 s) : le début est à 2 s dans la source.
-        assert_eq!(coupe(&p, 5467.0, Some(9.0)), Ok(Coupe { depuis: 2.0, duree: 5.0 }));
+        assert_eq!(reconnaitre_source(&p, 5467.0, Some(9.01)), Some(Section));
+        assert_eq!(coupe(&p, 5467.0, Section), Ok(Coupe { depuis: 2.0, duree: 5.0 }));
         // yt-dlp a rendu la vidéo entière : temps absolu.
-        assert_eq!(coupe(&p, 5467.0, Some(5467.0)), Ok(Coupe { depuis: 754.0, duree: 5.0 }));
+        assert_eq!(reconnaitre_source(&p, 5467.0, Some(5466.5)), Some(Entiere));
+        assert_eq!(coupe(&p, 5467.0, Entiere), Ok(Coupe { depuis: 754.0, duree: 5.0 }));
+        // Ni l'une ni l'autre, ou durée inconnue : à retélécharger.
+        assert_eq!(reconnaitre_source(&p, 5467.0, Some(40.0)), None);
+        assert_eq!(reconnaitre_source(&p, 5467.0, None), None);
         // Début à 1 s : marge bornée à 0.
         let p1 = crate::Passage::nouveau(Some(1), Some(5)).expect("ok").expect("passage");
-        assert_eq!(coupe(&p1, 5467.0, Some(7.0)), Ok(Coupe { depuis: 1.0, duree: 4.0 }));
-        // Long passage : téléchargé en entier, coupé en temps absolu.
+        assert_eq!(coupe(&p1, 5467.0, Section), Ok(Coupe { depuis: 1.0, duree: 4.0 }));
+        // Long passage : téléchargé en entier.
         let long = crate::Passage::nouveau(Some(60), None).expect("ok").expect("passage");
-        assert_eq!(coupe(&long, 600.0, Some(600.0)), Ok(Coupe { depuis: 60.0, duree: 540.0 }));
-        assert!(coupe(&p, 700.0, None).is_err());
+        assert_eq!(reconnaitre_source(&long, 600.0, Some(599.2)), Some(Entiere));
+        assert_eq!(coupe(&long, 600.0, Entiere), Ok(Coupe { depuis: 60.0, duree: 540.0 }));
+        // Vidéo très courte : section et vidéo presque confondues → la plus proche.
+        let mini = crate::Passage::nouveau(Some(5), Some(8)).expect("ok").expect("passage");
+        assert_eq!(reconnaitre_source(&mini, 14.0, Some(7.0)), Some(Section));
+        assert_eq!(reconnaitre_source(&mini, 14.0, Some(13.9)), Some(Entiere));
+        assert!(coupe(&p, 700.0, Section).is_err());
     }
 
     #[test]
@@ -517,5 +564,15 @@ mod tests {
     fn refus_de_ffmpeg_pendant_la_recuperation_d_un_passage() {
         let (_, suite) = classer_echec_ytdlp("[https @ 0x1] HTTP error 403 Forbidden\nServer returned 403 Forbidden (access denied)", 1, false);
         assert_eq!(suite, Suite::EssaiSuivant(2));
+    }
+
+    #[test]
+    fn taille_attendue_proratisee_a_la_section() {
+        let infos = Infos { duree: Some(1000.0), taille: Some(1_000_000), ..Infos::default() };
+        let court = crate::Passage::nouveau(Some(100), Some(106)).expect("ok");
+        assert_eq!(taille_attendue(&infos, court), Some(10_000), "section de 10 s sur 1000");
+        let long = crate::Passage::nouveau(Some(100), None).expect("ok");
+        assert_eq!(taille_attendue(&infos, long), Some(1_000_000), "téléchargé en entier");
+        assert_eq!(taille_attendue(&infos, None), Some(1_000_000));
     }
 }
