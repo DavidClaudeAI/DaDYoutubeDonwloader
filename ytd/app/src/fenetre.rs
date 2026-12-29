@@ -909,7 +909,9 @@ fn rafraichir(a: &Rc<Appli>) {
 
     if let Some(id) = &choisi {
         let pr = m.projet(id).cloned();
-        let lignes: Vec<&Ligne> = m.lignes.iter().filter(|l| &l.projet == id && l.etape != Etape::Annulee).collect();
+        let mut lignes: Vec<&Ligne> = m.lignes.iter().filter(|l| &l.projet == id && l.etape != Etape::Annulee).collect();
+        // Les dernières ajoutées en haut (David, 29/12) ; l'ordre de passage de la file, lui, ne change pas.
+        lignes.sort_by_key(|l| std::cmp::Reverse((l.ajoutee_le, l.cle)));
         let en_cours = lignes.iter().filter(|l| l.etape.dans_la_file()).count();
         let ranges = lignes.iter().filter(|l| l.etape == Etape::Rangee).count();
         let erreurs = lignes.iter().filter(|l| l.etape == Etape::Erreur).count();
